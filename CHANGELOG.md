@@ -14,6 +14,9 @@ Releases older than v50.43 predate this changelog; see the git history and the
 
 ## Unreleased
 
+- **The Background App stays plain.** It no longer picks up a rounded border,
+  mask or blur before it is parked, so the desktop background keeps clean
+  square edges instead of showing Flair.
 - **Plaid no longer moves focus away from a window while it has a menu open.**
   While the focused window shows a drop-down, popup or combo menu, focus on
   hover waits until the menu closes, and Plaid's own focus moves (after a window
