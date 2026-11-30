@@ -584,6 +584,10 @@ export class Blur extends PlaidSubsystem {
     }
 
     ensureWindowBlur(win, actor, settings = this.core._settings) {
+        if (this.core.windows.refusesFlair(win)) {
+            this.removeBlur(win);
+            return;
+        }
         if (!this.core._windowBlurs || !actor || !actor.add_effect_with_name) return;
         if (!this.core._settings || !this.core._settings.get_boolean('window-blur')) return;
         if (!this.blurs(win, settings)) {

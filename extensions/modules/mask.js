@@ -137,6 +137,10 @@ export class Masks extends PlaidSubsystem {
     // surface on mutter's masked path. A window Plaid may not mask keeps square
     // corners and only a blurred window's opacity.
     ensureWindowMask(win, actor, radius, settings = this.core._settings) {
+        if (this.core.windows.refusesFlair(win)) {
+            this.removeMask(win);
+            return;
+        }
         if (!this.core._windowMasks || !actor || !settings) return;
         const stex = actor.get_texture?.();
         if (!stex?.set_mask_texture) return;

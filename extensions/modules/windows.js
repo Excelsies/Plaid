@@ -138,6 +138,13 @@ export class Windows extends PlaidSubsystem {
         }
     }
 
+    // Never given Flair (border, mask, blur): the Background App is a plain
+    // desktop surface, and its parked clone paints its source actor. Checked
+    // where each effect is attached, so no caller can add one.
+    refusesFlair(win) {
+        return !!win && win === this.core._backgroundAppWin;
+    }
+
     // Excluded from tiling right now: floating, or fullscreen (nothing may
     // move, mask or border it). A fullscreen tile keeps its dwindle leaf
     // (isFullscreenTile).

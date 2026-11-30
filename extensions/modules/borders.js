@@ -22,6 +22,10 @@ export class Borders extends PlaidSubsystem {
     }
 
     ensureWindowBorder(win, actor, frame, isFocused, settings = this.core._settings) {
+        if (this.core.windows.refusesFlair(win)) {
+            this.removeWidgetBorder(win);
+            return false;
+        }
         if (!frame || frame.width === 0 || frame.height === 0) return false;
         const activeWidth = settings.get_int('active-border-width');
         const activeColor = (settings.get_strv('active-border-color') || [])[0] || '#bd93f9';
