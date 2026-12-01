@@ -783,6 +783,26 @@ test('evacuation: one unused workspace per source workspace, an empty one first,
   assert.equal(t.popups.length, 1, 'a later pass does not repeat it');
 });
 
+test('evacuation: only managed windows are moved or counted; an unmanaged entry and the Background App are left alone', () => {
+  const t = evacSelf();
+  // Entries the pass must skip, each on the display that goes: u has a
+  // monitor record but no managed workspace; bg is managed-looking but is the
+  // Background App.
+  const u = W('u', t.ws1, 1), bg = W('bg', t.ws1, 1);
+  for (const w of [u, bg]) w.get_compositor_private = () => ({});
+  t.self._windowMonitors.set(u, 'DP-2');
+  t.self._windowMonitors.set(bg, 'DP-2');
+  t.self._windowWorkspaces.set(bg, t.ws1);
+  t.self._backgroundAppWin = bg;
+  u._mon = 0; bg._mon = 0;
+  t.unplug();
+  assert.deepEqual([u.get_workspace(), bg.get_workspace()], [t.ws1, t.ws1], 'neither is moved');
+  assert.equal(t.self._evacuated.has(u), false);
+  assert.equal(t.self._evacuated.has(bg), false);
+  assert.deepEqual([u, bg].map(w => t.self._windowMonitors.get(w)), ['DP-2', 'DP-2'], 'nor regrouped');
+  assert.deepEqual(t.popups, [['DP-2 disconnected', '2 windows moved to Workspaces 3\u20134']], 'nor counted');
+});
+
 test('evacuation: on the replug each window goes back to its source workspace and group, and a made workspace goes', () => {
   const t = evacSelf();
   t.unplug();
@@ -1560,6 +1580,18 @@ test('workspace popup: the focused monitor\'s layout, on that monitor', () => {
   self.workspaces.showWorkspacePopup(ws);
   assert.equal(shown[0][1], 'Layout: Master-stack');
   assert.equal(shown[0][4], 1);
+});
+
+test('workspace popup: the number shown leaves out the hidden parking workspace', () => {
+  const [ws0, ws] = stubGlobal();
+  const a = W('a', ws, 0);
+  const shown = [];
+  const { self } = groupSelf(ws, [a], { _showPopup: (...args) => shown.push(args) });
+  self._backgroundAppParkingWs = null;
+  self.workspaces.showWorkspacePopup(ws);
+  self._backgroundAppParkingWs = ws0;
+  self.workspaces.showWorkspacePopup(ws);
+  assert.deepEqual(shown.map(s => s[0]), ['Workspace 2', 'Workspace 1']);
 });
 
 test('grab end keeps the drop\'s monitor (the pointer\'s), whatever the frame overlaps most', () => {

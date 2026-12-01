@@ -48,7 +48,7 @@ export class Workspaces extends PlaidSubsystem {
         if (ws === this.core._backgroundAppParkingWs) return;
         const mon = this.core.monitors.activeMonitor(ws);
         const layout = this.core.windows.getWorkspaceLayout(ws, mon);
-        this.showPopup(`Workspace ${this.core.geometry.bgAppRealToDisplay(this.core.geometry.wsIndex(ws)) + 1}`,
+        this.showPopup(`Workspace ${this.core.geometry.displayNumber(ws)}`,
             `Layout: ${LAYOUT_NAMES[layout] || layout}`, 3000, null, mon);
     }
 

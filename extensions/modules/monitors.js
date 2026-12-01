@@ -628,6 +628,10 @@ export class Monitors extends PlaidSubsystem {
         const evacuated = this.evacuated();
         const moves = [];
         for (const [win, conn] of [...this.core._windowMonitors]) {
+            // Only managed windows have a group to evacuate, count or return.
+            // Every writer of _windowMonitors keeps it to managed windows; this
+            // keeps the pass correct if one ever does not.
+            if (!this.core._windowWorkspaces.has(win) || win === this.core._backgroundAppWin) continue;
             // A drag regroups at its end; our own animation is passing over.
             if (win === this.core._grabbedWindow || this.ownMoveInFlight(win)) continue;
             const mon = win.get_monitor();
@@ -810,7 +814,7 @@ export class Monitors extends PlaidSubsystem {
         const geo = this.core.geometry;
         const [title, subtitle] = sent > 0
             ? [name(lost, 'disconnected'),
-                `${plural(sent)} moved to ${this.formatWorkspaces([...sentTo].map(ws => geo.bgAppRealToDisplay(geo.wsIndex(ws)) + 1))}`]
+                `${plural(sent)} moved to ${this.formatWorkspaces([...sentTo].map(ws => geo.displayNumber(ws)))}`]
             : [name(back, 'connected'), `${plural(returned)} returned to their workspaces`];
         this.core.signals.addTimeout(250, () => {
             if (this.core._settings) this.core.workspaces.showPopup(title, subtitle, 3000, null, global.display.get_current_monitor());
