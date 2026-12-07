@@ -35,7 +35,8 @@ function fakeWorld({ texW = 420, texH = 330, buffer = { x: 90, y: 40, width: 420
 }
 
 function maskSelf(extra = {}) {
-  const self = makeSelf({ enabled: true, 'window-blur': false, 'window-blur-opacity': 100, ...extra });
+  const self = makeSelf({ enabled: true, 'rounded-corners': true, 'border-radius': 12, 'window-blur': false,
+    'window-blur-opacity': 100, ...extra });
   const old = globalThis.global.stage;
   globalThis.global.stage = { get_context: () => ({ get_backend: () => ({ get_cogl_context: () => ({}) }) }) };
   return { self, restore: () => { globalThis.global.stage = old; } };
@@ -109,6 +110,24 @@ test('ensureWindowMask: masks the texture, puts the surface one level below opaq
     w.stex.fire('size-changed');
     assert.equal(w.stex.masks.length, 4);
     assert.equal(w.stex.masks[3].w, 500);
+  } finally {
+    restore();
+  }
+});
+
+test('ensureWindowMask: one Flair answer serves the mask and its opacity (a texture resize asks once)', () => {
+  const { self, restore } = maskSelf({ 'window-blur': true, 'window-blur-opacity': 80 });
+  try {
+    const w = fakeWorld();
+    let asked = 0;
+    const flairFor = self.windows.flairFor.bind(self.windows);
+    self.windows.flairFor = (...a) => { asked++; return flairFor(...a); };
+    self.masks.ensureWindowMask(w.win, w.actor, 15);
+    assert.equal(asked, 1);
+    assert.equal(w.surface.opacity, 204, 'the blurred window\'s opacity');
+    w.tex.get_width = () => 500;
+    w.stex.fire('size-changed');
+    assert.equal(asked, 2);
   } finally {
     restore();
   }

@@ -168,8 +168,20 @@
 
     <key name="blur-exclude" type="as">
       <default>[]</default>
-      <summary>Window classes that are never blurred</summary>
-      <description>Window class names (WM_CLASS instance or class, or app ID; any case) of windows that get no blur and keep full opacity</description>
+      <summary>Window classes that start without blur</summary>
+      <description>Window class names (WM_CLASS instance or class, or app ID; any case) of windows that open with no blur and at full opacity. The Toggle Window Flair shortcut still turns it on for one window while it is open</description>
+    </key>
+
+    <key name="border-exclude" type="as">
+      <default>[]</default>
+      <summary>Window classes that start without a border</summary>
+      <description>Window class names (WM_CLASS instance or class, or app ID; any case) of windows that open with no border. The Toggle Window Border and Toggle Window Flair shortcuts still turn it on for one window while it is open</description>
+    </key>
+
+    <key name="flair-exclude" type="as">
+      <default>[]</default>
+      <summary>Window classes that start without Flair</summary>
+      <description>Window class names (WM_CLASS instance or class, or app ID; any case) of windows that open with no border, rounded corners or blur, whatever the other lists say. The Toggle Window Border and Toggle Window Flair shortcuts still turn them on for one window while it is open</description>
     </key>
 
     <key name="gradient-borders" type="b">
@@ -390,6 +402,20 @@
       <default><![CDATA[['<Super><Shift>f']]]></default>
       <summary>Toggle floating for focused window</summary>
       <description>New installs default to Shift+Super+F (Super+Shift+Space clashes with GNOME's switch-input-source-backward); existing installs keep whatever they had via _migrateKeybindingDefaults</description>
+    </key>
+
+    <!-- Keybinding: Toggle Window Border -->
+    <key name="toggle-window-border" type="as">
+      <default><![CDATA[['<Super><Shift>b']]]></default>
+      <summary>Toggle the focused window's border</summary>
+      <description>Turns the border of the focused window on or off while that window is open. It never changes border-exclude or flair-exclude, which only say how a window starts</description>
+    </key>
+
+    <!-- Keybinding: Toggle Window Flair -->
+    <key name="toggle-window-flair" type="as">
+      <default><![CDATA[['<Super><Control>b']]]></default>
+      <summary>Toggle the focused window's Flair</summary>
+      <description>Turns the border, rounded corners and blur of the focused window off if any is showing, otherwise on, while that window is open. It never changes the exclude lists, which only say how a window starts</description>
     </key>
 
     <!-- Keybinding: Toggle Plaid -->

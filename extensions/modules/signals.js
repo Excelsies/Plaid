@@ -270,7 +270,9 @@ export class Signals extends PlaidSubsystem {
         this.connectObject(this.core._settings, 'changed::window-blur-radius', () => this.core.borders.updateBorders());
         this.connectObject(this.core._settings, 'changed::window-blur-brightness', () => this.core.borders.updateBorders());
         this.connectObject(this.core._settings, 'changed::window-blur-opacity', () => this.core.borders.updateBorders());
-        this.connectObject(this.core._settings, 'changed::blur-exclude', () => this.core.borders.updateBorders());
+        this.connectObject(this.core._settings, 'changed::blur-exclude', () => this.core.borders.applyFlairLists());
+        this.connectObject(this.core._settings, 'changed::border-exclude', () => this.core.borders.applyFlairLists());
+        this.connectObject(this.core._settings, 'changed::flair-exclude', () => this.core.borders.applyFlairLists());
         this.connectObject(this.core._settings, 'changed::gradient-borders', () => {
             this.core.borders.updateBorders();
             this.core.borders.syncBorderAnimation();

@@ -555,10 +555,9 @@ export class Blur extends PlaidSubsystem {
         this._hiddenSweep = 0;
     }
 
-    blurCornerRadius() {
-        return (this.core._settings && this.core._settings.get_boolean('rounded-corners'))
-            ? this.core._settings.get_int('border-radius')
-            : 0;
+    // The blur follows its window's corners: square where it has none.
+    blurCornerRadius(win, s = this.core._settings) {
+        return s && this.core.windows.flairFor(win, s).corners ? s.get_int('border-radius') : 0;
     }
 
     createGjsBlurEffect() {
@@ -573,14 +572,10 @@ export class Blur extends PlaidSubsystem {
         }
     }
 
-    // Blur on, and none of the window's class names on blur-exclude. A
-    // borders pass hands in its settings memo.
+    // Whether this window is blurred (windows.flairFor). A borders pass
+    // hands in its settings memo.
     blurs(win, s = this.core._settings) {
-        if (!s || !s.get_boolean('window-blur')) return false;
-        const exclude = s.get_strv('blur-exclude');
-        if (exclude.length === 0) return true;
-        const set = new Set(exclude.map(c => c.toLowerCase()));
-        return !this.core.winClassCandidates(win).some(c => set.has(c));
+        return this.core.windows.flairFor(win, s).blur;
     }
 
     ensureWindowBlur(win, actor, settings = this.core._settings) {
@@ -628,7 +623,7 @@ export class Blur extends PlaidSubsystem {
                     return;
                 }
 
-                const cr = this.blurCornerRadius();
+                const cr = this.blurCornerRadius(win, settings);
                 if (blur.corner_radius !== cr)
                     blur.corner_radius = cr;
             }
@@ -732,7 +727,7 @@ export class Blur extends PlaidSubsystem {
         const brightness = this.core._settings.get_double('window-blur-brightness');
         if (blur.brightness !== brightness)
             blur.brightness = brightness;
-        const cr = this.blurCornerRadius();
+        const cr = this.blurCornerRadius(win, settings);
         if (blur.corner_radius !== cr)
             blur.corner_radius = cr;
     }

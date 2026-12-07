@@ -216,6 +216,9 @@ export class PlaidCore {
         this._pinnedAdjustCounts = new Map();
         this._stackDiagnostics = new Set();
         this._toggleFloatWindows = new Set();
+        // Flair a key turned on or off for one window while it is open:
+        // window -> {border, corners, blur}, each set or absent.
+        this._flairOverrides = new Map();
         this._keyboardFocusChange = false;
         this._grabOp = null;
         this._grabWindow = null;
@@ -428,6 +431,7 @@ export class PlaidCore {
                 lastRealFocusedWindow: this._lastRealFocusedWindow,
                 scratchpadWindows: this._scratchpadWindows,
                 toggleFloatWindows: this._toggleFloatWindows,
+                flairOverrides: this._flairOverrides,
                 scratchpadVisible: this._scratchpadVisible,
                 observedMinSizes: this._observedMinSizes,
                 savedRects: this._savedRects,
@@ -582,6 +586,7 @@ export class PlaidCore {
             }
             this._toggleFloatWindows = s.toggleFloatWindows;
         }
+        if (s.flairOverrides) this._flairOverrides = liveOnly(s.flairOverrides);
         if (s.scratchpadVisible !== undefined)
             this._scratchpadVisible = !!s.scratchpadVisible;
         if (s.observedMinSizes) {
@@ -662,6 +667,7 @@ export class PlaidCore {
         this._floatProcessCache = null;
         this._minSizeOverrides = null;
         this._toggleFloatWindows = null;
+        this._flairOverrides = null;
         this._floatMaxRects = null;
         this._gappedMaxSet = null;
         this._windowBorders = null;

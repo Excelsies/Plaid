@@ -22,7 +22,8 @@ export class Borders extends PlaidSubsystem {
     }
 
     ensureWindowBorder(win, actor, frame, isFocused, settings = this.core._settings) {
-        if (this.core.windows.refusesFlair(win)) {
+        const flair = this.core.windows.flairFor(win, settings);
+        if (!flair.border) {
             this.removeWidgetBorder(win);
             return false;
         }
@@ -36,7 +37,7 @@ export class Borders extends PlaidSubsystem {
         // With rounded corners the stroke's inner edge hugs the masked corner
         // (mask.js): the path runs half a stroke outside it.
         const cornerRadius = settings.get_int('border-radius');
-        const rounded = settings.get_boolean('rounded-corners') && cornerRadius > 0;
+        const rounded = flair.corners;
         const gradient = settings.get_boolean('gradient-borders');
         const gradientDir = settings.get_string('gradient-direction');
 
@@ -620,7 +621,8 @@ export class Borders extends PlaidSubsystem {
     }
 
     // Memo of the settings for one borders pass (it runs after every commit and
-    // re-reads ~12 keys per window). Keys cannot change mid-pass.
+    // re-reads ~12 keys per window). Keys cannot change mid-pass. It also
+    // keeps each window's Flair answer for the pass (windows.flairFor).
     settingsMemo() {
         const settings = this.core._settings;
         const memo = new Map();
@@ -634,6 +636,7 @@ export class Borders extends PlaidSubsystem {
             get_int: key => read('get_int', key),
             get_string: key => read('get_string', key),
             get_strv: key => read('get_strv', key),
+            flairPass: new Map(),
         };
     }
 
@@ -706,8 +709,37 @@ export class Borders extends PlaidSubsystem {
         this.core.signals.scheduleBorders();
     }
 
+    // A window toggled by a key keeps that only while it is open: one that
+    // has closed is forgotten (a window Plaid does not manage has no
+    // removeWindow to do it).
+    forgetClosedFlairToggles() {
+        const toggled = this.core._flairOverrides;
+        if (!toggled || toggled.size === 0) return;
+        for (const win of [...toggled.keys()]) {
+            if (!win.get_compositor_private()) toggled.delete(win);
+        }
+    }
+
+    // A change to a class list reaches every window at once: the pass visits
+    // the active workspace only, so an effect a list now denies would stay
+    // on a window elsewhere until its workspace is shown. What a list now
+    // allows comes back with the pass, as any window's Flair does.
+    applyFlairLists() {
+        if (!this.core._settings) return;
+        const settings = this.settingsMemo();
+        const denied = (win, effect) => !this.core.windows.flairFor(win, settings)[effect];
+        for (const win of [...(this.core._windowBorders?.keys() ?? [])])
+            if (denied(win, 'border')) this.removeWidgetBorder(win);
+        for (const win of [...(this.core._windowMasks?.keys() ?? [])])
+            if (denied(win, 'corners')) this.core.masks.removeMask(win);
+        for (const win of [...(this.core._windowBlurs?.keys() ?? [])])
+            if (denied(win, 'blur')) this.core.blur.removeBlur(win);
+        this.updateBorders();
+    }
+
     doUpdateBorders() {
         if (!this.core._settings) return;
+        this.forgetClosedFlairToggles();
 
         // Flair (borders, rounded corners, blur) renders from its own
         // settings and stays even when tiling is toggled off.

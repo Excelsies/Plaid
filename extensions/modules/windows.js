@@ -6,7 +6,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { PlaidSubsystem } from './subsystem.js';
-import { isBspLayout, isSpiralLayout } from './helpers.js';
+import { FLAIR_EFFECTS, FLAIR_EXCLUDE_KEY, isBspLayout, isSpiralLayout } from './helpers.js';
 
 // The smallest minimum size (each side, client pixels) that makes a window of a
 // popup-window-apps app a real window: Zoom's main, meeting and chat windows
@@ -143,6 +143,63 @@ export class Windows extends PlaidSubsystem {
     // where each effect is attached, so no caller can add one.
     refusesFlair(win) {
         return !!win && win === this.core._backgroundAppWin;
+    }
+
+    // Whether one of the window's class names (WM_CLASS instance or class,
+    // or app ID) is on a class list, in any case.
+    // `names` is the window's class names where the caller already has them.
+    classListed(win, list, names = null) {
+        if (!list || list.length === 0) return false;
+        const set = new Set(list.map(c => c.toLowerCase()));
+        return (names ?? this.core.winClassCandidates(win)).some(c => set.has(c));
+    }
+
+    // The Flair effects that are on in the settings, whatever the window.
+    flairGlobals(s = this.core._settings) {
+        return {
+            border: !!s && s.get_boolean('borders-enabled'),
+            corners: !!s && s.get_boolean('rounded-corners') && s.get_int('border-radius') > 0,
+            blur: !!s && s.get_boolean('window-blur'),
+        };
+    }
+
+    // The Flair effects this window shows: {border, corners, blur}. The one
+    // place that answers it; each effect asks here where it is attached.
+    // An effect that is off in the settings is off. Otherwise a window
+    // toggled since it opened (toggleWindowFlair) shows what its key last
+    // set; one on flair-exclude shows none; one on border-exclude or
+    // blur-exclude lacks that effect; any other window shows all.
+    //
+    // A borders pass asks several times per window (each effect, the blur's
+    // corners, the mask's opacity): its settings memo (borders.settingsMemo)
+    // keeps one answer per window for that pass, in which neither a list, a
+    // key's state nor a window's class can change. A list is read only when
+    // its answer is needed.
+    flairFor(win, s = this.core._settings) {
+        const pass = s?.flairPass instanceof Map ? s.flairPass : null;
+        const known = pass?.get(win);
+        if (known) return known;
+        const out = { border: false, corners: false, blur: false };
+        if (!win || !s || this.refusesFlair(win)) return out;
+        const on = this.flairGlobals(s);
+        if (on.border || on.corners || on.blur) {
+            const forced = this.core._flairOverrides?.get(win);
+            let names = null;
+            const listed = key => {
+                const list = s.get_strv(key);
+                return list.length > 0 &&
+                    this.classListed(win, list, names ??= this.core.winClassCandidates(win));
+            };
+            let none = null;
+            for (const effect of FLAIR_EFFECTS) {
+                if (!on[effect]) continue;
+                const own = FLAIR_EXCLUDE_KEY[effect];
+                out[effect] = forced?.[effect] ??
+                    !((none ??= listed('flair-exclude')) || (!!own && listed(own)));
+            }
+        }
+        pass?.set(win, out);
+        return out;
     }
 
     // Excluded from tiling right now: floating, or fullscreen (nothing may
@@ -533,6 +590,7 @@ export class Windows extends PlaidSubsystem {
         this.core._windowWSIndices.delete(win);
         this.core._windowMonitors?.delete(win);
         this.core._evacuated?.delete(win);
+        this.core._flairOverrides?.delete(win);
         if (this.core._grabbedWindow === win) this.core._grabbedWindow = null;
         win._plaidTickSent = null;
         win._plaidOpenBox = null;

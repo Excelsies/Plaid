@@ -97,8 +97,8 @@ export class Masks extends PlaidSubsystem {
     }
 
     // The surface opacity a masked window paints at.
-    maskedOpacity(win, settings) {
-        if (!this.core.blur.blurs(win, settings)) return MASKED_OPACITY;
+    maskedOpacity(win, settings, flair = this.core.windows.flairFor(win, settings)) {
+        if (!flair.blur) return MASKED_OPACITY;
         const pct = settings.get_int('window-blur-opacity');
         return Math.max(0, Math.min(MASKED_OPACITY, Math.round(pct / 100 * 255)));
     }
@@ -137,7 +137,8 @@ export class Masks extends PlaidSubsystem {
     // surface on mutter's masked path. A window Plaid may not mask keeps square
     // corners and only a blurred window's opacity.
     ensureWindowMask(win, actor, radius, settings = this.core._settings) {
-        if (this.core.windows.refusesFlair(win)) {
+        const flair = this.core.windows.flairFor(win, settings);
+        if (!flair.corners) {
             this.removeMask(win);
             return;
         }
@@ -176,7 +177,7 @@ export class Masks extends PlaidSubsystem {
             // owns it (a framed X11 window); a window that went fullscreen at
             // its old size keeps Plaid's until its next size change.
             rec.key = '';
-            if (this.core.blur.blurs(win, settings)) this.setOpacity(rec, this.maskedOpacity(win, settings));
+            if (flair.blur) this.setOpacity(rec, this.maskedOpacity(win, settings, flair));
             else this.restoreOpacity(rec);
             return;
         }
@@ -196,7 +197,7 @@ export class Masks extends PlaidSubsystem {
             rec.key = key;
             surface.queue_redraw();
         }
-        this.setOpacity(rec, this.maskedOpacity(win, settings));
+        this.setOpacity(rec, this.maskedOpacity(win, settings, flair));
     }
 
     // The window's mask again, at once (a texture resize, a grab's end).

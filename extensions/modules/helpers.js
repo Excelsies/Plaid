@@ -2,6 +2,12 @@
 // preferences processes. Anything that needs extension state lives on
 // PlaidCore or a subsystem class.
 
+// The parts of Flair a window can show or lack on its own.
+export const FLAIR_EFFECTS = ['border', 'corners', 'blur'];
+// The class list that takes one effect off a window (flair-exclude takes all
+// three; rounded corners have no list of their own).
+export const FLAIR_EXCLUDE_KEY = { border: 'border-exclude', blur: 'blur-exclude' };
+
 export const LAYOUT_NAMES = {
     'dwindle': 'Dwindle',
     'spiral': 'Spiral',

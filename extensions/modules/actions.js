@@ -4,12 +4,13 @@
 // Methods live on this subsystem class.
 
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { ModalDialog } from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import { LAYOUT_NAMES, isBspLayout } from './helpers.js';
+import { FLAIR_EFFECTS, LAYOUT_NAMES, isBspLayout } from './helpers.js';
 import { PlaidSubsystem } from './subsystem.js';
 
 // Focus after a close: a record older than this (a retile held up) is dropped.
@@ -372,6 +373,36 @@ export class Actions extends PlaidSubsystem {
                 return;
             }
         }
+    }
+
+    // A key turns the focused window's border (`all` false) or all of its
+    // Flair off if any of it is showing, otherwise on. That holds while the
+    // window is open and never edits the exclude lists, which only say how a
+    // window starts; an effect that is off in the settings stays off. A
+    // window that never shows Flair (the Background App, desktop icons, any
+    // window while it is fullscreen) is left alone.
+    toggleWindowFlair(all) {
+        const win = this.getActiveWindow();
+        const settings = this.core._settings;
+        if (!win || !settings || !this.core._flairOverrides) return;
+        if (win.get_window_type() !== Meta.WindowType.NORMAL || this.core.windows.refusesFlair(win)) return;
+        if (win.is_fullscreen() || this.core.windows.isDesktopWindow(win)) return;
+        const effects = all ? FLAIR_EFFECTS : ['border'];
+        const what = all ? 'Flair' : 'Border';
+        const enabled = this.core.windows.flairGlobals(settings);
+        if (!effects.some(e => enabled[e])) {
+            this.core.workspaces.showPopup(`${what} Disabled`, 'Turn it on in Plaid\'s settings', 3000, null, win.get_monitor());
+            return;
+        }
+        const shown = this.core.windows.flairFor(win, settings);
+        const show = !effects.some(e => shown[e]);
+        const forced = { ...this.core._flairOverrides.get(win) };
+        for (const e of effects) forced[e] = show;
+        this.core._flairOverrides.set(win, forced);
+        this.core.debugLog(`flair toggle: ${win.get_wm_class_instance() || '?'} id=${win.get_id()} ${effects.join('+')} -> ${show ? 'on' : 'off'}`);
+        this.core.borders.updateBorders();
+        this.core.workspaces.showPopup(`${what} ${show ? 'On' : 'Off'}`, win.get_wm_class() || win.get_title() || null,
+            2000, null, win.get_monitor());
     }
 
     toggleFloat() {

@@ -251,14 +251,14 @@ test('ensureWindowBlur: an excluded window loses its blur and gets none', () => 
 });
 
 test('blur-exclude: a change re-applies the Flair', () => {
-  assert.match(signalsSrc, /'changed::blur-exclude', \(\) => this\.core\.borders\.updateBorders\(\)\)/);
+  assert.match(signalsSrc, /'changed::blur-exclude', \(\) => this\.core\.borders\.applyFlairLists\(\)\)/);
 });
 
 test('blurs and ensureWindowBlur: a borders pass\'s settings memo decides, not a fresh read', () => {
   Shell.BlurEffect ??= class {};
   const self = makeSelf({ 'window-blur': true, 'blur-exclude': [] });
   self._windowBlurs = new Map();
-  const memo = { get_boolean: () => true, get_strv: () => ['gjs'] };
+  const memo = { get_boolean: () => true, get_int: () => 12, get_strv: (k) => (k === 'blur-exclude' ? ['gjs'] : []) };
   const win = fakeWin({ instance: 'gjs' });
   assert.equal(self.blur.blurs(win), true);
   assert.equal(self.blur.blurs(win, memo), false);

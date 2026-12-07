@@ -38,8 +38,13 @@ const STRV_LIST_ROWS_PROP = {
     'float-windows': '_floatClassRows',
     'float-titles': '_floatTitleRows',
     'blur-exclude': '_blurExcludeRows',
+    'border-exclude': '_borderExcludeRows',
+    'flair-exclude': '_flairExcludeRows',
     'min-window-sizes': '_minSizeRows',
 };
+
+// Lists of window class names, matched against lowercased names.
+const CLASS_LIST_KEYS = new Set(['blur-exclude', 'border-exclude', 'flair-exclude']);
 
 export default class TilingWMPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -426,6 +431,15 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         updateGradientVisibility();
         settings.connect('changed::gradient-borders', () => updateGradientVisibility());
 
+        const borderExcludeGroup = this._addClassListGroup(window, page, settings, 'border-exclude',
+            _('Windows Without Border'),
+            _('Windows whose WM_CLASS instance or class, or app ID, is listed here open without a border (any case). Toggle Window Border still turns it on for one window while it is open'),
+            _('Add Window Without Border'));
+        const updateBorderExcludeVisibility = () =>
+            borderExcludeGroup.set_visible(settings.get_boolean('borders-enabled'));
+        updateBorderExcludeVisibility();
+        settings.connect('changed::borders-enabled', () => updateBorderExcludeVisibility());
+
         const blurGroup = new Adw.PreferencesGroup({
             title: _('Window Blur'),
         });
@@ -441,27 +455,10 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         const blurOpacityRow = this._addSpinRow(blurGroup, settings, 'window-blur-opacity', _('Window Opacity'),
             _('Opacity of window content over the blurred layer (lower values soften the whole window, including text)'), 30, 100, 1, 10);
 
-        const blurExcludeGroup = new Adw.PreferencesGroup({
-            title: _('Windows Without Blur'),
-            description: _('Windows whose WM_CLASS instance or class, or app ID, is listed here are never blurred (any case)'),
-        });
-        page.add(blurExcludeGroup);
-        this._blurExcludeRows = [];
-        const addBlurExcludeRow = new Adw.ActionRow({
-            title: _('Add Window Class'),
-            activatable: true,
-        });
-        addBlurExcludeRow.add_suffix(new Gtk.Button({
-            icon_name: 'list-add-symbolic',
-            css_classes: ['suggested-action', 'circular'],
-            can_target: false,
-        }));
-        blurExcludeGroup.add(addBlurExcludeRow);
-        addBlurExcludeRow.connect('activated', () => {
-            this._showAddFloatDialog(window, settings, blurExcludeGroup, 'blur-exclude',
-                _('WM_CLASS instance name (e.g. firefox)'), _('Add Window Without Blur'));
-        });
-        this._rebuildStrvList(settings, blurExcludeGroup, 'blur-exclude');
+        const blurExcludeGroup = this._addClassListGroup(window, page, settings, 'blur-exclude',
+            _('Windows Without Blur'),
+            _('Windows whose WM_CLASS instance or class, or app ID, is listed here open without blur (any case). Toggle Window Flair still turns it on for one window while it is open'),
+            _('Add Window Without Blur'));
 
         const updateBlurVisibility = () => {
             const blur = settings.get_boolean('window-blur');
@@ -472,6 +469,11 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         };
         updateBlurVisibility();
         settings.connect('changed::window-blur', () => updateBlurVisibility());
+
+        this._addClassListGroup(window, page, settings, 'flair-exclude',
+            _('Windows Without Flair'),
+            _('Windows whose WM_CLASS instance or class, or app ID, is listed here open without a border, rounded corners or blur, whatever the other lists say (any case). Toggle Window Border and Toggle Window Flair still turn them on for one window while it is open'),
+            _('Add Window Without Flair'));
 
         const ddtGroup = new Adw.PreferencesGroup({
             title: _('Drop-Down Terminal'),
@@ -727,6 +729,8 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         page.add(miscGroup);
 
         this._addShortcutRow(miscGroup, settings, 'toggle-float', _('Toggle Float'));
+        this._addShortcutRow(miscGroup, settings, 'toggle-window-border', _('Toggle Window Border'));
+        this._addShortcutRow(miscGroup, settings, 'toggle-window-flair', _('Toggle Window Flair'));
         this._addShortcutRow(miscGroup, settings, 'toggle-tiling', _('Toggle Plaid'));
         this._addShortcutRow(miscGroup, settings, 'cycle-layout', _('Cycle Layout'));
         this._addShortcutRow(miscGroup, settings, 'center-window', _('Center Window'));
@@ -1248,6 +1252,29 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         dialog.present();
     }
 
+    // A group that lists the window classes of a strv key, with a row to add one.
+    _addClassListGroup(window, page, settings, settingsKey, title, description, dialogTitle) {
+        const group = new Adw.PreferencesGroup({ title, description });
+        page.add(group);
+        this[STRV_LIST_ROWS_PROP[settingsKey]] = [];
+        const addRow = new Adw.ActionRow({
+            title: _('Add Window Class'),
+            activatable: true,
+        });
+        addRow.add_suffix(new Gtk.Button({
+            icon_name: 'list-add-symbolic',
+            css_classes: ['suggested-action', 'circular'],
+            can_target: false,
+        }));
+        group.add(addRow);
+        addRow.connect('activated', () => {
+            this._showAddFloatDialog(window, settings, group, settingsKey,
+                _('WM_CLASS instance name (e.g. firefox)'), dialogTitle);
+        });
+        this._rebuildStrvList(settings, group, settingsKey);
+        return group;
+    }
+
     _rebuildStrvList(settings, group, settingsKey) {
         const rowsProperty = STRV_LIST_ROWS_PROP[settingsKey];
         for (const row of this[rowsProperty])
@@ -1385,7 +1412,7 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         addBtn.connect('clicked', () => {
             let text = entry.get_text().trim();
             // Matched against lowercased class names.
-            if (settingsKey === 'blur-exclude') text = text.toLowerCase();
+            if (CLASS_LIST_KEYS.has(settingsKey)) text = text.toLowerCase();
             if (text.length > 0) {
                 const current = new Set(settings.get_strv(settingsKey));
                 current.add(text);

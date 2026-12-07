@@ -12,6 +12,18 @@ Releases older than v50.43 predate this changelog; see the git history and the
 
 ---
 
+## Unreleased
+
+- **Flair can differ per window.** Two new lists on the Flair page say how an
+  app's windows open: *Windows Without Border* (no border) and *Windows Without
+  Flair* (no border, rounded corners or blur, whatever the other lists say),
+  next to the existing *Windows Without Blur*.
+- **Two shortcuts switch it for the focused window.** *Toggle Window Border*
+  (Super+Shift+B) flips its border; *Toggle Window Flair* (Super+Control+B)
+  turns its border, rounded corners and blur off if any is showing, otherwise
+  on. They work on listed windows too, never change the lists, and last until
+  that window closes. An effect that is off in Plaid's settings stays off.
+
 ## v51.33 — 2026-12-02
 
 - **The Background App stays plain.** It no longer picks up a rounded border,

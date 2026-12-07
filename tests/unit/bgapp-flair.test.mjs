@@ -19,7 +19,7 @@ function win(t) {
 }
 
 function withBgApp(fn) {
-  const self = makeSelf({ 'window-blur': true, 'blur-exclude': [] });
+  const self = makeSelf({ 'window-blur': true, 'blur-exclude': [], 'rounded-corners': true, 'border-radius': 12 });
   const bg = win('bg'), other = win('other');
   self._backgroundAppWin = bg;
   return fn(self, bg, other);

@@ -30,6 +30,7 @@ const PLAID_KEYBIND_KEYS = [
     'swap-left', 'swap-right', 'swap-up', 'swap-down', 'toggle-split', 'swap-split',
     'resize-shrink-width', 'resize-grow-width', 'resize-shrink-height', 'resize-grow-height',
     'toggle-float', 'toggle-tiling', 'center-window',
+    'toggle-window-border', 'toggle-window-flair',
     'pick-float-window', 'cycle-layout',
     'scratchpad-toggle', 'scratchpad-add', 'dropdown-terminal',
 ];
@@ -143,6 +144,8 @@ export class Keybindings extends PlaidSubsystem {
             { key: 'resize-shrink-height', fn: () => this.core.actions.resizeWindow('shrink', 'height') },
             { key: 'resize-grow-height', fn: () => this.core.actions.resizeWindow('grow', 'height') },
             { key: 'toggle-float', fn: () => this.core.actions.toggleFloat() },
+            { key: 'toggle-window-border', fn: () => this.core.actions.toggleWindowFlair(false) },
+            { key: 'toggle-window-flair', fn: () => this.core.actions.toggleWindowFlair(true) },
             { key: 'toggle-tiling', fn: () => this.core.actions.toggleTiling() },
             { key: 'center-window', fn: () => this.core.actions.centerWindow() },
             { key: 'pick-float-window', fn: () => this.core.actions.handlePickFloat() },

@@ -156,6 +156,7 @@ function resetCoreState(core, settings) {
   core._pinnedAdjustCounts = new Map();
   core._stackDiagnostics = new Set();
   core._toggleFloatWindows = new Set();
+  core._flairOverrides = new Map();
   core._keyboardFocusChange = false;
   core._grabOp = null;
   core._grabWindow = null;
