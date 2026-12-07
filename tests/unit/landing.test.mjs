@@ -239,3 +239,39 @@ test('landing: a fullscreen window schedules no retry and learns no minimum', ()
   self.placement.recordObservedMin(win, win.get_frame_rect(), { w: 800, h: 600 });
   assert.equal(self._observedMinSizes.has(win), false);
 });
+
+// A landing miss on a workspace whose tree holds a window with a cyclic
+// reference. Returns what the diagnostic logged and read.
+function diagnosticRun(debug) {
+  const { self } = landingSelf({ debug });
+  const win = landingWin();
+  const ws = {};
+  win.get_workspace = () => ws;
+  const cyclic = fakeWin({ id: 2 });
+  cyclic._plaidHomeWs = { _lastRemovedWindow: cyclic };
+  self.geometry.wsIndex = () => 1;
+  const reads = [];
+  self.bsp.bspGetTree = () => { reads.push('tree'); return { type: 'leaf', window: cyclic }; };
+  const shape = self.bsp.dwindleShapeToString.bind(self.bsp);
+  self.bsp.dwindleShapeToString = (t) => { reads.push('shape'); return shape(t); };
+  const logs = [];
+  self.debugLog = (...args) => logs.push(args.join(' '));
+  let retried = 0;
+  self.placement.retryLanding = () => retried++;
+  self.placement.verifyAnimationLanding({ win, ...slot(0, 800) }, 'tiled');
+  return { logs, reads, retried };
+}
+
+test('landing diagnostic: with debug on, the tree is logged as its saved shape, never the live windows', () => {
+  const { logs, reads, retried } = diagnosticRun(true);
+  assert.deepEqual(reads, ['tree', 'shape']);
+  assert.ok(logs.some(l => l.includes('diag: tree=l ')), logs.join('\n'));
+  assert.ok(!logs.some(l => l.includes('"window"')), 'no live window serialised');
+  assert.equal(retried, 1, 'the landing check goes on');
+});
+
+test('landing diagnostic: with debug off, nothing is read for it and the landing check goes on', () => {
+  const { reads, retried } = diagnosticRun(false);
+  assert.deepEqual(reads, []);
+  assert.equal(retried, 1);
+});

@@ -540,7 +540,9 @@ export class Placement {
                     `frame=(${f.x},${f.y},${f.width},${f.height}) target=(${s.targetX},${s.targetY},${s.targetW},${s.targetH})`);
                 const ws = win.get_workspace();
                 const mon = this.core.monitors.windowMon(win);
-                if (ws) {
+                // Debug only: with it off, nothing the diagnostic reads can
+                // affect or abort the landing check.
+                if (ws && this.core._settings?.get_boolean('debug')) {
                     const tree = this.core.bsp.bspGetTree(ws, mon);
                     const min = this.core.bsp.layoutMinSize(win, ws, mon);
                     if (tree)
