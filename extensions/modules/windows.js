@@ -398,7 +398,7 @@ export class Windows extends PlaidSubsystem {
     // completed; re-armed on every hide.
     armRevealBackstop(win) {
         if (win._plaidInvisibleTimer) return;
-        win._plaidInvisibleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
+        win._plaidInvisibleTimer = this.core.signals.addTimeout(2500, () => {
             win._plaidInvisibleTimer = 0;
             if (!this.core._settings || this.core._shuttingDown) return GLib.SOURCE_REMOVE;
             const pending = !!this.core._newWindowSet?.has(win);
@@ -446,7 +446,7 @@ export class Windows extends PlaidSubsystem {
         this.core._newWindowSet?.delete(win);
         if (this.core._pendingWarp) this.core._pendingWarp.delete(win);
         if (win._plaidInvisibleTimer) {
-            GLib.source_remove(win._plaidInvisibleTimer);
+            this.core.signals.removeSource(win._plaidInvisibleTimer);
             win._plaidInvisibleTimer = 0;
         }
         win._plaidHoldReveal = false;
@@ -606,13 +606,13 @@ export class Windows extends PlaidSubsystem {
         if (this.core._pendingWarp) this.core._pendingWarp.delete(win);
         if (this.core._newWindowSet) this.core._newWindowSet.delete(win);
         if (win._plaidInvisibleTimer) {
-            GLib.source_remove(win._plaidInvisibleTimer);
+            this.core.signals.removeSource(win._plaidInvisibleTimer);
             win._plaidInvisibleTimer = 0;
         }
         if (win._plaidSettlePollId) {
             // The poll self-stops next tick via the _windowWorkspaces guard,
             // but remove it eagerly so no source id outlives the window.
-            GLib.source_remove(win._plaidSettlePollId);
+            this.core.signals.removeSource(win._plaidSettlePollId);
             win._plaidSettlePollId = 0;
         }
         win._plaidSettleUntil = 0;
@@ -1398,11 +1398,11 @@ export class Windows extends PlaidSubsystem {
                 if (!this.core._shuttingDown && this.isSpawnHidden(win))
                     this.showSpawnHidden(win);
                 if (win._plaidInvisibleTimer) {
-                    GLib.source_remove(win._plaidInvisibleTimer);
+                    this.core.signals.removeSource(win._plaidInvisibleTimer);
                     win._plaidInvisibleTimer = 0;
                 }
                 if (win._plaidSettlePollId) {
-                    GLib.source_remove(win._plaidSettlePollId);
+                    this.core.signals.removeSource(win._plaidSettlePollId);
                     win._plaidSettlePollId = 0;
                 }
             }

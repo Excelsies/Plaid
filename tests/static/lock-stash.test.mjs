@@ -143,7 +143,7 @@ test('every core container is carried by the lock stash or rebuilt with a reason
     ['keybindings.js', '        this.core._failedKeybindCombos = new Map();', moduleFields, ['_failedKeybindCombos']],
     ['persistence.js', '        this.core._persistedDwindleRaw = raw;', moduleFields, []],
     ['windows.js', '        this.core._savedRects.delete(win);', moduleFields, ['_savedRects']],
-    ['placement.js', '            this.core._animTickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {', moduleFields, []],
+    ['placement.js', '            this.core._animTickId = this.core.signals.addTimeout(16, () => {', moduleFields, []],
     ['proc-info.js', '        this._procCmdlineCache = new Map();', ownFields, ['_procCmdlineCache']],
   ];
   // A value on the next line is joined (verbatim pair; St widgets are not containers).

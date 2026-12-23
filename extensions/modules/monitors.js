@@ -547,8 +547,7 @@ export class Monitors extends PlaidSubsystem {
 
     clearSettleTimer() {
         if (!this.core._monitorSettleId) return;
-        GLib.source_remove(this.core._monitorSettleId);
-        this.core.signals.untrackSource(this.core._monitorSettleId);
+        this.core.signals.removeSource(this.core._monitorSettleId);
         this.core._monitorSettleId = 0;
     }
 

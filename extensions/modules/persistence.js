@@ -31,7 +31,7 @@ export class Persistence {
         // (disable() flushes synchronously regardless.)
         if (now - this.core._saveDirtySince >= 60000) {
             if (this.core._workspaceLayoutsSaveId) {
-                GLib.source_remove(this.core._workspaceLayoutsSaveId);
+                this.core.signals.removeSource(this.core._workspaceLayoutsSaveId);
                 this.core._workspaceLayoutsSaveId = 0;
             }
             this.core._saveDirtySince = 0;
@@ -39,8 +39,8 @@ export class Persistence {
             return;
         }
         if (this.core._workspaceLayoutsSaveId)
-            GLib.source_remove(this.core._workspaceLayoutsSaveId);
-        this.core._workspaceLayoutsSaveId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10000, () => {
+            this.core.signals.removeSource(this.core._workspaceLayoutsSaveId);
+        this.core._workspaceLayoutsSaveId = this.core.signals.addTimeout(10000, () => {
             this.core._workspaceLayoutsSaveId = 0;
             if (!this.core._settings || this.core._shuttingDown) return GLib.SOURCE_REMOVE;
             this.core._saveDirtySince = 0;
@@ -469,7 +469,7 @@ export class Persistence {
         // BGAPP releasing a trailing parking) must not schedule another.
         this.core._layoutSaveClosed = true;
         if (this.core._workspaceLayoutsSaveId) {
-            GLib.source_remove(this.core._workspaceLayoutsSaveId);
+            this.core.signals.removeSource(this.core._workspaceLayoutsSaveId);
             this.core._workspaceLayoutsSaveId = 0;
         }
         this.savePersistedLayouts();

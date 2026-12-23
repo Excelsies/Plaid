@@ -135,24 +135,21 @@ test('entry point stays small and free of lifecycle wrappers', () => {
   assert.ok(!/^[A-Za-z_$][\w$]*\s*\(/m.test(code), 'no calls at module scope');
 });
 
-test('every GLib source is tracked or owned by a cleaned-up field', () => {
-  const files = [join(ext, 'extension.js'), ...moduleFiles];
+test('every GLib source goes through the Signals tracker', () => {
   const missed = [];
-
-  for (const file of files) {
+  for (const file of [join(ext, 'extension.js'), ...moduleFiles]) {
+    if (file.endsWith(join('modules', 'signals.js'))) continue; // the tracker, checked below
     const src = readFileSync(file, 'utf8');
     for (const [index, line] of src.split('\n').entries()) {
-      if (!/GLib\.(timeout_add|idle_add|timeout_add_seconds)\s*\(/.test(line)) continue;
-      if (file.endsWith(join('modules', 'signals.js'))) continue; // the tracker helpers
-
-      const wrapped = /this\._add(?:Timeout|Idle)\s*\(/.test(line);
-      const assigned = /(?:^|\s)(?:const\s+)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*=\s*GLib\.(?:timeout_add|idle_add|timeout_add_seconds)\s*\(/.test(line);
-      if (!wrapped && !assigned)
+      if (/GLib\.(timeout_add|idle_add|timeout_add_seconds|source_remove)\s*\(/.test(line))
         missed.push(`${file}:${index + 1}: ${line.trim()}`);
     }
   }
-
   assert.deepEqual(missed, [], `untracked GLib sources:\n${missed.join('\n')}`);
+  const signals = readFileSync(join(ext, 'modules', 'signals.js'), 'utf8');
+  const calls = signals.match(/GLib\.(timeout_add|idle_add|timeout_add_seconds|source_remove)\s*\(/g);
+  assert.deepEqual(calls.sort(), ['GLib.idle_add(', 'GLib.source_remove(', 'GLib.timeout_add('],
+    'signals.js: one call each, in addIdle, addTimeout and removeSource');
 });
 
 test('shell modules export classes, not private function bundles', () => {
@@ -517,19 +514,21 @@ test('BSP split geometry is computed by bsp.splitBoxes only', () => {
   assert.deepEqual(sites, ['bsp.js:splitBoxes 1']);
 });
 
-// Shutdown removes the sourceFields with GLib.source_remove, which throws on
-// anything but a source id (a connectObject token stopped shutdown mid-way).
-// Every assignment of a listed field is 0/null or a GLib source id.
-test('every onShellShutdown sourceFields entry is only ever assigned a GLib source id', () => {
-  const signals = readFileSync(join(modulesDir, 'signals.js'), 'utf8');
-  const block = signals.match(/const sourceFields = \[([\s\S]*?)\];/);
-  assert.ok(block, 'sourceFields list not found');
-  const fields = [...block[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.ok(fields.length >= 15, `only ${fields.length} fields: the scan lost its population`);
-  // The per-window sources shutdown removes the same way.
-  const perWindow = [...new Set([...signals.matchAll(/GLib\.source_remove\(win\.(_plaid\w+)\)/g)].map((m) => m[1]))];
-  assert.deepEqual(perWindow.sort(), ['_plaidInvisibleTimer', '_plaidSettlePollId']);
-  const SOURCE = /^(?:0|null|GLib\.(?:timeout_add|idle_add|timeout_add_seconds)\()/;
+// removeSource ignores anything the tracker does not hold: a connectObject
+// token handed to it would stay connected without a word. Every assignment of a
+// field some removeSource() call names is 0/null or a tracked source's id.
+test('every field handed to removeSource is only ever assigned a tracked source id', () => {
+  const src = Object.fromEntries(moduleFiles.map((f) => [f.split('/').pop(), readFileSync(f, 'utf8')]));
+  const args = new Set(Object.values(src).flatMap((s) => [...s.matchAll(/removeSource\((.*?)\)(?=;|\s*$)/gm)].map((m) => m[1])));
+  args.delete('id'); // the tracker's own, and the ids _pendingRetileIds holds
+  args.delete('this.core._pendingRetileIds.get(workspace)');
+  const fields = [...args].map((x) => {
+    const m = x.match(/^(?:this\.core|win)\.(_\w+)$/);
+    assert.ok(m, `removeSource(${x}): not a field this check can follow`);
+    return m[1];
+  });
+  assert.ok(fields.length >= 25, `only ${fields.length} fields: the scan lost its population`);
+  const SOURCE = /^(?:0|null|this(?:\.core\.signals)?\.(?:addTimeout|addIdle)\()/;
   const bad = (src, file, names) => {
     const out = [];
     const lines = src.split('\n');
@@ -540,20 +539,19 @@ test('every onShellShutdown sourceFields entry is only ever assigned a GLib sour
         if (!m) continue;
         const rhs = m[1].trim();
         if (SOURCE.test(rhs)) continue;
-        // `x = id;` where id was just made by GLib.*_add in the same function.
+        // `x = id;` where id was just made by addTimeout/addIdle in the same function.
         const id = rhs.match(/^([A-Za-z_$][\w$]*);$/);
-        if (id && lines.slice(Math.max(0, i - 25), i).some((l) => new RegExp(`const ${id[1]} = GLib\\.(?:timeout_add|idle_add)\\(`).test(l))) continue;
+        if (id && lines.slice(Math.max(0, i - 25), i).some((l) => new RegExp(`const ${id[1]} = this(?:\\.core\\.signals)?\\.(?:addTimeout|addIdle)\\(`).test(l))) continue;
         out.push(`${file}:${i + 1} ${f} = ${rhs.slice(0, 40)}`);
       }
     });
     return out;
   };
-  // Calibration on lines copied verbatim from the tree (each must still be there): a source id
-  // passes; a connectObject token and a ??= Map are refused when their field is listed.
-  const src = Object.fromEntries(moduleFiles.map((f) => [f.split('/').pop(), readFileSync(f, 'utf8')]));
+  // Calibration on lines copied verbatim from the tree (each must still be there): a tracked
+  // source passes; a connectObject token and a ??= Map are refused when their field is listed.
   const cal = [
-    ['placement.js', '            this.core._animTickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {', '_animTickId', 0],
-    ['placement.js', '        win._plaidSettlePollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {', '_plaidSettlePollId', 0],
+    ['placement.js', '            this.core._animTickId = this.core.signals.addTimeout(16, () => {', '_animTickId', 0],
+    ['placement.js', '        win._plaidSettlePollId = this.core.signals.addTimeout(400, () => {', '_plaidSettlePollId', 0],
     ['grab.js', "        this.core._liveResizeId = this.connectObject(global.stage, 'before-update', (_stage, view) => {", '_liveResizeId', 1],
     ['bsp.js', '                    const sent = this.core._liveSent ??= new Map();', '_liveSent', 1],
   ];
@@ -561,7 +559,7 @@ test('every onShellShutdown sourceFields entry is only ever assigned a GLib sour
     assert.ok(src[file].split('\n').includes(line), `calibration line gone from ${file}: ${line.trim()}`);
     assert.equal(bad(line, file, [name]).length, n, `${file}: ${line.trim()}`);
   }
-  const found = Object.entries(src).flatMap(([f, s]) => bad(s, f, [...fields, ...perWindow]));
+  const found = Object.entries(src).flatMap(([f, s]) => bad(s, f, fields));
   assert.deepEqual(found, []);
 });
 

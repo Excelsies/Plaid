@@ -2162,7 +2162,7 @@ test('monitors-changed: a new primary takes the single-monitor keys and an unplu
 });
 
 // GLib functions the settle tests replace, put back after every test.
-const GLIB_REAL = { source_remove: GLib.source_remove, get_monotonic_time: GLib.get_monotonic_time };
+const GLIB_REAL = { get_monotonic_time: GLib.get_monotonic_time };
 afterEach(() => Object.assign(GLib, GLIB_REAL));
 
 // A self whose timers are recorded, not run: [delay, callback] per addTimeout.
@@ -2174,8 +2174,7 @@ function settleSelf() {
   const removed = [];
   let next = 0;
   r.self.signals.addTimeout = (ms, cb) => { timers.push({ id: ++next, ms, cb }); return next; };
-  r.self.signals.untrackSource = () => {};
-  GLib.source_remove = (id) => { removed.push(id); return true; };
+  r.self.signals.removeSource = (id) => { removed.push(id); };
   let now = 0;
   GLib.get_monotonic_time = () => now * 1000;
   const calls = [];

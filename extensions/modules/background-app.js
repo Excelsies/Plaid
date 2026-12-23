@@ -79,7 +79,7 @@ export class BackgroundApp extends PlaidSubsystem {
 
     scheduleBackgroundAppReleaseWatch() {
         if (this.core._backgroundAppReleaseId) return;
-        this.core._backgroundAppReleaseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20000, () => {
+        this.core._backgroundAppReleaseId = this.core.signals.addTimeout(20000, () => {
             this.core._backgroundAppReleaseId = 0;
             if (!this.core._settings) return GLib.SOURCE_REMOVE;
             if (this.core._backgroundAppWin || !this.core._backgroundAppPending) return GLib.SOURCE_REMOVE;
@@ -106,7 +106,7 @@ export class BackgroundApp extends PlaidSubsystem {
             this.core._backgroundAppNWorkspacesId = 0;
         }
         if (this.core._backgroundAppKeepAliveId) {
-            GLib.source_remove(this.core._backgroundAppKeepAliveId);
+            this.core.signals.removeSource(this.core._backgroundAppKeepAliveId);
             this.core._backgroundAppKeepAliveId = 0;
         }
         this.core._backgroundAppParkingWs = null;
@@ -349,14 +349,14 @@ export class BackgroundApp extends PlaidSubsystem {
             }
             return GLib.SOURCE_CONTINUE;
         };
-        this.core._backgroundAppKeepAliveId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60 * 60 * 1000, rekeep);
+        this.core._backgroundAppKeepAliveId = this.core.signals.addTimeout(60 * 60 * 1000, rekeep);
     }
 
     scheduleBackgroundAppRestart() {
         if (!this.core._settings) return;
         if (this.core._backgroundAppRestartId)
-            GLib.source_remove(this.core._backgroundAppRestartId);
-        this.core._backgroundAppRestartId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
+            this.core.signals.removeSource(this.core._backgroundAppRestartId);
+        this.core._backgroundAppRestartId = this.core.signals.addTimeout(300, () => {
             this.core._backgroundAppRestartId = 0;
             if (!this.core._settings) return GLib.SOURCE_REMOVE;
             this.clearBackgroundApp(false);
@@ -413,8 +413,8 @@ export class BackgroundApp extends PlaidSubsystem {
             return;
         }
         this.core._backgroundAppPending = true;
-        if (this.core._backgroundAppPendingId) GLib.source_remove(this.core._backgroundAppPendingId);
-        this.core._backgroundAppPendingId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30000, () => {
+        if (this.core._backgroundAppPendingId) this.core.signals.removeSource(this.core._backgroundAppPendingId);
+        this.core._backgroundAppPendingId = this.core.signals.addTimeout(30000, () => {
             this.core._backgroundAppPendingId = 0;
             this.core._backgroundAppPending = false;
             if (this.core._backgroundAppWaiter) {
@@ -711,7 +711,7 @@ export class BackgroundApp extends PlaidSubsystem {
         if (!this.core._settings || this.core._bgAppRecheckPending) return;
         if (!this.core._settings.get_boolean('background-app-enabled')) return;
         const gen = this.core._markerSweepGen;
-        const id = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        const id = this.core.signals.addIdle(() => {
             this.core._bgAppRecheckId = 0;
             this.core._bgAppRecheckPending = false;
             if (!this.core._settings) return false;
@@ -881,7 +881,7 @@ export class BackgroundApp extends PlaidSubsystem {
             return false;
         }
         if (this.core._backgroundAppPendingId) {
-            GLib.source_remove(this.core._backgroundAppPendingId);
+            this.core.signals.removeSource(this.core._backgroundAppPendingId);
             this.core._backgroundAppPendingId = 0;
         }
         this.core._backgroundAppPending = false;
@@ -983,7 +983,7 @@ export class BackgroundApp extends PlaidSubsystem {
         this.core._backgroundAppParkCount = 0;
         const pending = () => {
             if (this.core._backgroundAppParkCoalesceId) return;
-            this.core._backgroundAppParkCoalesceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            this.core._backgroundAppParkCoalesceId = this.core.signals.addTimeout(250, () => {
                 this.core._backgroundAppParkCoalesceId = 0;
                 if (!this.core._settings) return GLib.SOURCE_REMOVE;
                 if (this.core._backgroundAppParkCount >= 15) {
@@ -1002,7 +1002,7 @@ export class BackgroundApp extends PlaidSubsystem {
             { emitter: win, id: this.connectObject(win, 'size-changed', pending) },
         ];
         this.core._backgroundAppParkIds = ids;
-        this.core._backgroundAppParkWatchTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10000, () => {
+        this.core._backgroundAppParkWatchTimeoutId = this.core.signals.addTimeout(10000, () => {
             this.core._backgroundAppParkWatchTimeoutId = 0;
             this.disconnectBackgroundAppParkWatch();
             return GLib.SOURCE_REMOVE;
@@ -1011,11 +1011,11 @@ export class BackgroundApp extends PlaidSubsystem {
 
     disconnectBackgroundAppParkWatch() {
         if (this.core._backgroundAppParkWatchTimeoutId) {
-            GLib.source_remove(this.core._backgroundAppParkWatchTimeoutId);
+            this.core.signals.removeSource(this.core._backgroundAppParkWatchTimeoutId);
             this.core._backgroundAppParkWatchTimeoutId = 0;
         }
         if (this.core._backgroundAppParkCoalesceId) {
-            GLib.source_remove(this.core._backgroundAppParkCoalesceId);
+            this.core.signals.removeSource(this.core._backgroundAppParkCoalesceId);
             this.core._backgroundAppParkCoalesceId = 0;
         }
         this.core._backgroundAppParkCount = 0;
@@ -1051,8 +1051,8 @@ export class BackgroundApp extends PlaidSubsystem {
             if (this.core._backgroundAppParkRetryCount < 6) {
                 this.core._backgroundAppParkRetryCount++;
                 if (this.core._backgroundAppParkRetryId)
-                    GLib.source_remove(this.core._backgroundAppParkRetryId);
-                this.core._backgroundAppParkRetryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+                    this.core.signals.removeSource(this.core._backgroundAppParkRetryId);
+                this.core._backgroundAppParkRetryId = this.core.signals.addTimeout(1500, () => {
                         this.core._backgroundAppParkRetryId = 0;
                         if (!this.core._settings) return GLib.SOURCE_REMOVE;
                         if (this.core._backgroundAppWin)
@@ -1369,7 +1369,7 @@ export class BackgroundApp extends PlaidSubsystem {
     scheduleBackgroundAppParkingFix() {
         if (!this.core._settings || !this.core._backgroundAppWin) return;
         if (this.core._backgroundAppParkingFixId) return;
-        this.core._backgroundAppParkingFixId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+        this.core._backgroundAppParkingFixId = this.core.signals.addTimeout(200, () => {
             this.core._backgroundAppParkingFixId = 0;
             if (!this.core._settings) return GLib.SOURCE_REMOVE;
             this.evacuateParkingWorkspace();
@@ -1449,13 +1449,13 @@ export class BackgroundApp extends PlaidSubsystem {
         // later churn can orphan it), and a lost clone leaves the background absent
         // for the session. Bounded: stops after two stable ticks or ~20s.
         if (this.core._backgroundAppCloneWatchId) {
-            GLib.source_remove(this.core._backgroundAppCloneWatchId);
+            this.core.signals.removeSource(this.core._backgroundAppCloneWatchId);
             this.core._backgroundAppCloneWatchId = 0;
         }
         if (!win) return;
         let ticks = 0;
         let good = 0;
-        this.core._backgroundAppCloneWatchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+        this.core._backgroundAppCloneWatchId = this.core.signals.addTimeout(1000, () => {
             if (!this.core._settings || win !== this.core._backgroundAppWin) {
                 this.core._backgroundAppCloneWatchId = 0;
                 return GLib.SOURCE_REMOVE;
@@ -1563,30 +1563,26 @@ export class BackgroundApp extends PlaidSubsystem {
         this.core._bgAppRecheckPending = false;
         this.core._markerPidCache = null;
         if (this.core._bgAppRecheckId) {
-            {
-                if (GLib.MainContext.default().find_source_by_id(this.core._bgAppRecheckId))
-                    GLib.source_remove(this.core._bgAppRecheckId);
-            }
-            this.core.signals.untrackSource(this.core._bgAppRecheckId);
+            this.core.signals.removeSource(this.core._bgAppRecheckId);
             this.core._bgAppRecheckId = 0;
         }
         if (this.core._backgroundAppReleaseId) {
-            GLib.source_remove(this.core._backgroundAppReleaseId);
+            this.core.signals.removeSource(this.core._backgroundAppReleaseId);
             this.core._backgroundAppReleaseId = 0;
         }
         if (this.core._backgroundAppRestartId) {
-            GLib.source_remove(this.core._backgroundAppRestartId);
+            this.core.signals.removeSource(this.core._backgroundAppRestartId);
             this.core._backgroundAppRestartId = 0;
         }
         if (this.core._backgroundAppPendingId) {
-            GLib.source_remove(this.core._backgroundAppPendingId);
+            this.core.signals.removeSource(this.core._backgroundAppPendingId);
             this.core._backgroundAppPendingId = 0;
         }
         this.core._backgroundAppPending = false;
         this.core._backgroundAppSpawnRetries = 0;
         this.disconnectBackgroundAppParkWatch();
         if (this.core._backgroundAppCloneWatchId) {
-            GLib.source_remove(this.core._backgroundAppCloneWatchId);
+            this.core.signals.removeSource(this.core._backgroundAppCloneWatchId);
             this.core._backgroundAppCloneWatchId = 0;
         }
         // A soft teardown (feature toggled off / command changed while Plaid
@@ -1598,18 +1594,18 @@ export class BackgroundApp extends PlaidSubsystem {
             this.core._backgroundAppNWorkspacesId = 0;
         }
         if (this.core._backgroundAppParkRetryId) {
-            GLib.source_remove(this.core._backgroundAppParkRetryId);
+            this.core.signals.removeSource(this.core._backgroundAppParkRetryId);
             this.core._backgroundAppParkRetryId = 0;
         }
         this.core._backgroundAppParkRetryCount = 0;
         // Keep the hourly keep-alive re-arm while the reservation is kept, or
         // the shell's 12h keep-alive could lapse and sweep the empty parking.
         if (releaseReservation && this.core._backgroundAppKeepAliveId) {
-            GLib.source_remove(this.core._backgroundAppKeepAliveId);
+            this.core.signals.removeSource(this.core._backgroundAppKeepAliveId);
             this.core._backgroundAppKeepAliveId = 0;
         }
         if (this.core._backgroundAppParkingFixId) {
-            GLib.source_remove(this.core._backgroundAppParkingFixId);
+            this.core.signals.removeSource(this.core._backgroundAppParkingFixId);
             this.core._backgroundAppParkingFixId = 0;
         }
         if (this.core._backgroundAppClone) {
