@@ -124,7 +124,6 @@ function resetCoreState(core, settings) {
   core._saveDirtySince = 0;
   core._layoutSaveClosed = false;
   core._stackSettleId = 0;
-  core._pickFocusId = null;
   core._conflictScanId = 0;
   core._keybindChangeIds = [];
   core._backgroundAppCloneWatchId = 0;

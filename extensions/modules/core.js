@@ -184,7 +184,6 @@ export class PlaidCore {
         this._saveDirtySince = 0;
         this._layoutSaveClosed = false;
         this._stackSettleId = 0;
-        this._pickFocusId = null;
         this._conflictScanId = 0;
         this._keybindChangeIds = [];
         this._gnomeKeysHooked = false;

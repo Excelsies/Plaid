@@ -21,16 +21,17 @@ class Box {
 }
 
 function setup({ n = 3, parkingAt = -1 } = {}) {
-  const old = { Label: St.Label, Tracker: Shell.WindowTracker, Align: Clutter.ActorAlign, wm: global.workspace_manager, display: global.display };
+  const old = { Label: St.Label, Tracker: Shell.WindowTracker, Align: Clutter.ActorAlign, wm: global.workspace_manager, display: global.display, pointer: global.get_pointer };
   let made = 0;
   St.Label = class extends Box { constructor(p) { super(); this.text = p.text; made++; } };
   Shell.WindowTracker = { get_default: () => ({ get_window_app: w => ({ get_icon: () => `icon-${w.get_title()}` }) }) };
   Clutter.ActorAlign ??= { CENTER: 2 };
   let active = 0;
-  const workspaces = Array.from({ length: n }, () => ({}));
+  const workspaces = Array.from({ length: n }, () => ({ windows: [], list_windows() { return this.windows; } }));
   global.workspace_manager = {
     n_workspaces: n,
     get_active_workspace_index: () => active,
+    get_active_workspace: () => workspaces[active],
     get_n_workspaces: () => n,
     get_workspace_by_index: (i) => workspaces[i] ?? null,
   };
@@ -40,11 +41,16 @@ function setup({ n = 3, parkingAt = -1 } = {}) {
     parkingAt >= 0 ? { _backgroundAppParkingWs: workspaces[parkingAt] } : {});
   const numbers = new Box(), icon = new Box(), title = new Box();
   Object.assign(self, { _workspacePill: new Box(), _workspacePillNumbers: numbers, _workspacePillIcon: icon, _workspacePillTitle: title });
+  let pointerMonitor = 0;
+  self.monitors.monitorAt = () => pointerMonitor;
+  global.get_pointer = () => [0, 0];
   const restore = () => {
+    global.get_pointer = old.pointer;
     St.Label = old.Label; Shell.WindowTracker = old.Tracker;
     global.workspace_manager = old.wm; global.display = old.display;
   };
-  return { self, numbers, icon, title, display, made: () => made, setActive: a => { active = a; }, restore };
+  return { self, numbers, icon, title, display, made: () => made, setActive: a => { active = a; },
+    setWindows: (a, l) => { workspaces[a].windows = l; }, setPointerMonitor: m => { pointerMonitor = m; }, restore };
 }
 
 const win = t => Object.assign(fakeWin({ title: t }), { skip_taskbar: false });
@@ -86,6 +92,38 @@ test('workspace pill: a focus change in the same workspace keeps the numbers row
     s.self.workspacePill.updateWorkspacePill();
     assert.equal(s.made(), 9);
     assert.equal(s.numbers.get_children()[1], s.icon);
+  } finally {
+    s.restore();
+  }
+});
+
+test('workspace pill: on an empty workspace, another monitor\'s focus shows only with the pointer there', () => {
+  const s = setup({ n: 4 });
+  const shown = () => {
+    s.self.workspacePill.updateWorkspacePill();
+    const on = s.numbers.get_children().includes(s.icon);
+    assert.equal(s.title.visible, on, 'icon and title go together');
+    return on;
+  };
+  try {
+    // Workspaces on the primary only: the window is on every workspace.
+    const other = Object.assign(fakeWin({ title: 'other', sticky: true, monitor: 1 }), { skip_taskbar: false });
+    s.display.focus_window = other;
+    s.setActive(3);
+    s.setWindows(3, [other]);
+    assert.equal(shown(), false);
+    s.setPointerMonitor(1);
+    assert.equal(shown(), true, 'the pointer is on its monitor');
+    s.setPointerMonitor(0);
+    assert.equal(shown(), false);
+    s.setWindows(3, [other, win('tile')]);
+    assert.equal(shown(), true, 'the workspace has a window');
+    // A lone floating window is this workspace's own.
+    const float = Object.assign(fakeWin({ title: 'float', monitor: 0 }), { skip_taskbar: false });
+    s.display.focus_window = float;
+    s.setWindows(3, [other, float]);
+    s.setPointerMonitor(1);
+    assert.equal(shown(), true, 'a workspace\'s own window, wherever the pointer is');
   } finally {
     s.restore();
   }

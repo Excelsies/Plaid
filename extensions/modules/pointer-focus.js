@@ -76,6 +76,8 @@ export class PointerFocus extends PlaidSubsystem {
         const target = this.resolveWindowByScan(px, py);
         const entered = target !== this.core._pointerFocusHover;
         this.core._pointerFocusHover = target;
+        // The pill shows another monitor's focus by where the pointer is.
+        if (entered) this.core.workspacePill.scheduleWorkspacePillUpdate();
         if (!target || !entered) return;
         if (!this.canPointerFocusWindow(target)) return;
         if (target === global.display.focus_window) return;

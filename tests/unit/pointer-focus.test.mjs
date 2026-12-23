@@ -205,3 +205,21 @@ test('menu open: closing over the window that already has focus changes nothing'
     assert.deepEqual(t.focused, ['A']);
   } finally { t.restore(); }
 });
+
+test('hover: entering or leaving a window refreshes the pill, moving inside one does not', () => {
+  const self = makeSelf({ 'pointer-focus': true });
+  const pf = self.pointerFocus;
+  let updates = 0, under = null;
+  self.workspacePill.scheduleWorkspacePillUpdate = () => updates++;
+  pf.resolveWindowByScan = () => under;
+  pf.canPointerFocusWindow = () => false;
+  self.windows.clientMenuOpen = () => false;
+  self._pointerFocusHover = null;
+  under = fakeWin({ title: 'A' });
+  pf.applyPointerFocus(1, 1);
+  pf.applyPointerFocus(2, 2);
+  assert.equal(updates, 1);
+  under = null;
+  pf.applyPointerFocus(3, 3);
+  assert.equal(updates, 2);
+});

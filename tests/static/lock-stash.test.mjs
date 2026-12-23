@@ -125,6 +125,7 @@ const REBUILT = {
   'proc-info.js:_procCmdlineWaiters': 'reads in flight, cleared at disable',
   'proc-info.js:_procEnvironCache': '/proc cache, refilled on demand',
   'proc-info.js:_procEnvironWaiters': 'reads in flight, cleared at disable',
+  'actions.js:_pick': 'a window pick in progress; actions.destroy ends it',
   'grab.js:_pressTrail': 'pointer trail of the current press',
   'blur.js:_retired': 'GL resources waiting to be freed',
   'border-ring.js:_sent': 'per ring actor: the uniforms it sent, gone with it',

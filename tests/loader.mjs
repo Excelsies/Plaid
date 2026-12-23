@@ -10,7 +10,8 @@
 
 const GI_SOURCES = {
   Clutter: 'export default { Orientation: { HORIZONTAL: 0, VERTICAL: 1 }, AnimationMode: { EASE_OUT_CUBIC: 0, EASE_OUT_QUAD: 1 }, get_default_backend: undefined, ' +
-    'EVENT_PROPAGATE: false, EVENT_STOP: true, EventType: { BUTTON_RELEASE: 7, SCROLL: 8 }, ' +
+    'EVENT_PROPAGATE: false, EVENT_STOP: true, EventType: { KEY_PRESS: 1, BUTTON_PRESS: 6, BUTTON_RELEASE: 7, SCROLL: 8 }, ' +
+    'BUTTON_PRIMARY: 1, KEY_Escape: 65307, BindCoordinate: { ALL: 7 }, BindConstraint: class BindConstraint { constructor(p) { Object.assign(this, p); } }, ' +
     'ScrollDirection: { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3, SMOOTH: 4 }, ModifierType: { MOD4_MASK: 1 << 26 }, ' +
     'Grab: class Grab {}, Event: { add_filter: () => 1, remove_filter: () => {} }, ' +
     // Clutter.Timeline as GJS shows it: construct properties, start/stop,
@@ -28,8 +29,8 @@ const GI_SOURCES = {
   GLib: 'export default { PRIORITY_DEFAULT: 0, SOURCE_REMOVE: false, SOURCE_CONTINUE: true, idle_add: () => 1, timeout_add: () => 1, source_remove: (id) => { if (typeof id !== "number") throw new TypeError("GLib.source_remove: expected a source id, got " + typeof id); return true; }, get_monotonic_time: () => 0, MainContext: { default: () => ({ find_source_by_id: () => true }) } };',
   Graphene: 'export default {};',
   Mtk: 'export default { Rectangle: class Rectangle { constructor(p = {}) { this.x = p.x ?? 0; this.y = p.y ?? 0; this.width = p.width ?? 0; this.height = p.height ?? 0; } } };',
-  Meta: 'export default { WindowType: { NORMAL: 0, DESKTOP: 1, MENU: 6, DROPDOWN_MENU: 9, POPUP_MENU: 10, TOOLTIP: 11, NOTIFICATION: 12, COMBO: 13, DND: 14 }, WindowClientType: { WAYLAND: 0, X11: 1 }, GrabOp: { NONE: 0, KEYBOARD_RESIZING_UNKNOWN: 769 }, KeyBindingAction: {}, KeyBindingFlags: { NONE: 0 }, DisplayDirection: { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, prefs_get_keybinding_action: () => 0, external_binding_name_for_action: () => null };',
-  Shell: 'export default { ActionMode: { NORMAL: 1 } };',
+  Meta: 'export default { WindowType: { NORMAL: 0, DESKTOP: 1, DOCK: 2, MENU: 6, DROPDOWN_MENU: 9, POPUP_MENU: 10, TOOLTIP: 11, NOTIFICATION: 12, COMBO: 13, DND: 14 }, WindowClientType: { WAYLAND: 0, X11: 1 }, GrabOp: { NONE: 0, KEYBOARD_RESIZING_UNKNOWN: 769 }, KeyBindingAction: {}, KeyBindingFlags: { NONE: 0 }, DisplayDirection: { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }, prefs_get_keybinding_action: () => 0, external_binding_name_for_action: () => null };',
+  Shell: 'export default { ActionMode: { NORMAL: 1, SYSTEM_MODAL: 32 } };',
   St: 'export default {};',
   cairo: 'export default {};',
 };
@@ -44,6 +45,8 @@ const RESOURCE_SOURCES = [
   [/\/ui\/main\.js$/, 'export const wm = {};\nexport const overview = { visible: false };\n' +
     'export const sessionMode = { currentMode: \'user\', isLocked: false, connectObject() {}, disconnectObject() {} };\n' +
     'export const popped = [];\nexport function popModal(grab) { popped.push(grab); }\n' +
+    'export const pushed = [];\nexport function pushModal(actor, params) { const grab = { actor, params }; pushed.push(grab); return grab; }\n' +
+    'export const layoutManager = { modalDialogGroup: { kids: [], add_child(c) { this.kids.push(c); } } };\n' +
     'export let modalCount = 0;\nexport function setModalCount(n) { modalCount = n; }\n'],
   [/\/workspaceSwitcherPopup\.js$/, 'export class WorkspaceSwitcherPopup {}\nexport class MonitorWorkspaceSwitcherPopup {}'],
   [/\/workspacesView\.js$/, 'export class WorkspacesView {}'],

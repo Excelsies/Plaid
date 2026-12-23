@@ -5,6 +5,7 @@
 
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { ModalDialog } from 'resource:///org/gnome/shell/ui/modalDialog.js';
@@ -20,6 +21,8 @@ const CLOSE_FOCUS_MS = 1000;
 export class Actions extends PlaidSubsystem {
     constructor(core) {
         super(core);
+        // While a window is being picked for the float list: {overlay, grab, events}.
+        this._pick = null;
     }
 
     getActiveWindow() {
@@ -519,24 +522,73 @@ export class Actions extends PlaidSubsystem {
         }
     }
 
+    // Preferences set pick-mode and wait for it to go off: the next click picks
+    // the window under it for the float list. Hovering focuses nothing here (the
+    // shell is modal meanwhile). Escape or a click on no window picks none.
     startPickMode() {
-        if (this.core._pickFocusId) {
-            this.disconnectToken(this.core._pickFocusId);
-            this.core._pickFocusId = null;
+        this.endPickMode();
+        if (!this.core._settings || this.core._shuttingDown) return;
+        const overlay = new St.Widget({ reactive: true });
+        overlay.add_constraint(new Clutter.BindConstraint({
+            source: global.stage,
+            coordinate: Clutter.BindCoordinate.ALL,
+        }));
+        Main.layoutManager.modalDialogGroup.add_child(overlay);
+        const grab = Main.pushModal(overlay, { actionMode: Shell.ActionMode.SYSTEM_MODAL });
+        this._pick = {
+            overlay, grab,
+            events: this.connectObject(overlay, 'captured-event', (_actor, event) => this.onPickEvent(event)),
+        };
+        this.core.debugLog('pick mode: waiting for a window click');
+    }
+
+    onPickEvent(event) {
+        const type = event.type();
+        if (type === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape) {
+            this.finishPickMode(null);
+            return Clutter.EVENT_STOP;
         }
-        this.core._pickFocusId = this.connectObject(global.display, 'notify::focus-window', () => {
-            const win = global.display.focus_window;
-            if (!win) return;
-            if (this.core._pickFocusId) {
-                this.disconnectToken(this.core._pickFocusId);
-                this.core._pickFocusId = null;
-            }
-            const cls = this.core.winClassCandidates(win)[0] || '';
-            const title = win.get_title() || '';
-            this.core._settings.set_string('pick-mode-class', cls);
-            this.core._settings.set_string('pick-mode-title', title);
-            this.core._settings.set_boolean('pick-mode', false);
+        if (type !== Clutter.EventType.BUTTON_PRESS) return Clutter.EVENT_PROPAGATE;
+        if (event.get_button() === Clutter.BUTTON_PRIMARY)
+            this.finishPickMode(this.pickWindowAt(...event.get_coords()));
+        return Clutter.EVENT_STOP;
+    }
+
+    // The top window at a point. Another monitor's windows shown on every
+    // workspace are listed with the active one too.
+    pickWindowAt(px, py) {
+        const ws = global.workspace_manager?.get_active_workspace();
+        if (!ws) return null;
+        const under = ws.list_windows().filter(win => {
+            if (win.minimized || win === this.core._backgroundAppWin) return false;
+            if (this.core.windows.isDesktopWindow(win) || win.get_window_type() === Meta.WindowType.DOCK) return false;
+            const r = win.get_frame_rect();
+            return px >= r.x && px < r.x + r.width && py >= r.y && py < r.y + r.height;
         });
+        return under.length ? global.display.sort_windows_by_stacking(under).at(-1) : null;
+    }
+
+    // Ends the mode with the window picked, or none. pick-mode goes off last:
+    // preferences read the class and title then.
+    finishPickMode(win) {
+        this.endPickMode();
+        const s = this.core._settings;
+        if (!s) return;
+        const cls = win ? this.core.winClassCandidates(win)[0] || '' : '';
+        const title = win ? win.get_title() || '' : '';
+        this.core.debugLog(win ? `pick mode: ${cls || '?'} title=${title || '?'}` : 'pick mode: nothing picked');
+        s.set_string('pick-mode-class', cls);
+        s.set_string('pick-mode-title', title);
+        s.set_boolean('pick-mode', false);
+    }
+
+    endPickMode() {
+        const p = this._pick;
+        if (!p) return;
+        this._pick = null;
+        this.disconnectToken(p.events);
+        Main.popModal(p.grab);
+        p.overlay.destroy();
     }
 
     floatListMatches(win) {
@@ -714,10 +766,7 @@ export class Actions extends PlaidSubsystem {
 
     destroy() {
         this.destroyFloatPickDialog();
-        if (this.core._pickFocusId) {
-            this.disconnectToken(this.core._pickFocusId);
-            this.core._pickFocusId = null;
-        }
+        this.endPickMode();
         super.destroy();
     }
 }

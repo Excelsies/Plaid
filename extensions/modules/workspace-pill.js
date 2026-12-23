@@ -74,6 +74,15 @@ export class WorkspacePill extends PlaidSubsystem {
         });
     }
 
+    // Whether the shown workspace has no window of its own and the pointer is not
+    // on the focused window's monitor: with workspaces on the primary only, a
+    // secondary monitor's window is not this workspace's.
+    focusIsElsewhere(focused) {
+        const ws = global.workspace_manager.get_active_workspace();
+        if (!ws || !this.core.monitors.wsEmpty(ws)) return false;
+        return this.core.monitors.monitorAt(...global.get_pointer()) !== focused.get_monitor();
+    }
+
     updateWorkspacePill() {
         const pill = this.core._workspacePill;
         const numbers = this.core._workspacePillNumbers;
@@ -89,7 +98,8 @@ export class WorkspacePill extends PlaidSubsystem {
             this.core.geometry.wsIndex(this.core._backgroundAppParkingWs) : -1;
         const focused = global.display.focus_window;
         const showFocus =
-            focused && !focused.skip_taskbar && focused !== this.core._backgroundAppWin;
+            focused && !focused.skip_taskbar && focused !== this.core._backgroundAppWin &&
+            !this.focusIsElsewhere(focused);
 
         if (this.core._workspacePillFocusedWin) {
             this.disconnectToken(this.core._workspacePillTitleId);
