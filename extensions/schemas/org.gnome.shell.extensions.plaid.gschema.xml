@@ -301,6 +301,12 @@
       <description>Entries of the form "CONNECTOR:SHAPE" or "CONNECTOR:spiral:SHAPE" for non-primary monitors while workspaces stay on the primary display</description>
     </key>
 
+    <key name="undock-keep-changes" type="b">
+      <default>false</default>
+      <summary>Keep changes made while undocked</summary>
+      <description>An unplugged display's windows wait on unused workspaces, arranged as they were. On: when the display returns, layout changes made there meanwhile stay. Off: it returns as it was when unplugged</description>
+    </key>
+
     <key name="spiral-preserve-split" type="b">
       <default>false</default>
       <summary>Preserve split direction</summary>

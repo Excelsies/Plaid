@@ -460,6 +460,7 @@ export class Placement {
             } else if (layout === 'master-stack' || layout === 'centered-master-stack') {
                 const tiled = this.core.monitors.getWindowsForGroup(ws, mon).filter(w => !this.core.windows.isFloating(w));
                 if (tiled.length < 2) return;
+                const adjusted = this.core.monitors.autoAdjusts(ws, mon);
                 if (win === tiled[0]) {
                     const basis = layout === 'centered-master-stack' ? areaW - gap * 2 : areaW - gap;
                     if (basis > 0) {
@@ -490,6 +491,7 @@ export class Placement {
                         }
                     }
                 }
+                adjusted();
             } else {
                 return;
             }
@@ -930,6 +932,7 @@ export class Placement {
                 this.core.layouts.retileCenteredMasterStack(workspace, tiled, null, mon);
             else
                 this.core.layouts.retileMasterStack(workspace, tiled, null, mon);
+            this.core.monitors.noteShown(workspace, mon);
         }
 
         if (this.core._animTargets.size === 0) {

@@ -712,7 +712,9 @@ test('hotplug: a removed monitor\'s windows move to an unused workspace on their
   assert.deepEqual(treeWins(self, ws2, 0), [b, c]);
   assert.deepEqual(self._workspaceOrders.get(ws2), [b, c]);
   assert.deepEqual(self._workspaceOrders.get(ws), [a]);
-  assert.deepEqual(self._evacuated.get(b), { conn: 'HDMI-9', source: ws, target: ws2 });
+  const { home, conn, source, target } = self._evacuated.get(b);
+  assert.deepEqual({ conn, source, target }, { conn: 'HDMI-9', source: ws, target: ws2 });
+  assert.equal(home, self._evacuated.get(c).home, 'one arrangement for both');
   assert.equal(self._persistedDwindleRaw.get('1@HDMI-9'), 'h0.7000(l,l)');
   assert.equal(self._persistedDwindleByIndex.get('1@HDMI-9').ratio, 0.7);
   assert.equal(self._workspaceLayouts.get('2@HDMI-9'), 'master-stack', 'kept for its return');

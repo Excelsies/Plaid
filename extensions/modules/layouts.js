@@ -165,7 +165,9 @@ export class Layouts {
         } else {
             clamped = Math.max(lo, Math.min(hi, ratio));
         }
+        const adjusted = this.core.monitors.autoAdjusts(ws, mon);
         this.core._masterRatios.set(this.core.monitors.groupKey(ws, mon), clamped);
+        adjusted();
         this.core.persistence.scheduleSaveLayouts();
     }
 

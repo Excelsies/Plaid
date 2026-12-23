@@ -63,8 +63,10 @@ export class Persistence {
             // "The layout last used is the persistent one" — store the
             // effective layout of every real workspace (the parking ws at
             // index 0 is never stored).
-            // No monitor: the primary's group.
-            layouts.push(`${i}:${this.core.windows.getWorkspaceLayout(ws, null)}`);
+            // The primary's group by its own key: a temporary arrangement on
+            // it (monitors.evacKey) is not the workspace's.
+            const layout = this.core.windows.layoutForKey(i);
+            layouts.push(`${i}:${layout}`);
             const mr = this.core._masterRatios.get(i);
             if (mr !== undefined)
                 masterRatios.push(`${i}:${mr}`);
@@ -86,8 +88,7 @@ export class Persistence {
             // leaf / empty PRESERVES the previously-saved shape.
             // One entry per (slot, BSP layout): a shared one would stamp
             // dwindle's ratios on Spiral's tree and the reverse.
-            const tree = this.core._bspTrees.get(ws);
-            const layout = this.core.windows.getWorkspaceLayout(ws, null);
+            const tree = monitors.evacKey(i, monitors.keyedPrimaryConn()) ? null : this.core._bspTrees.get(ws);
             if (tree && tree.type === 'split' && isBspLayout(layout))
                 dwindleRaw.set(this.shapeKey(i, layout), this.core.bsp.dwindleShapeToString(tree));
         }
@@ -122,10 +123,10 @@ export class Persistence {
             for (let i = 1; i < n; i++) {
                 const ws = global.workspace_manager.get_workspace_by_index(i);
                 if (!ws) continue;
-                const layout = this.core.windows.getWorkspaceLayout(ws, mon);
                 const key = monitors.slotKeyFor(i, conn);
+                const layout = this.core.windows.layoutForKey(key);
                 monLayouts.set(key, layout);
-                const tree = this.core._bspTrees.get(monitors.groupObj(ws, mon));
+                const tree = monitors.evacKey(i, conn) ? null : this.core._bspTrees.get(monitors.groupObj(ws, mon));
                 if (tree && tree.type === 'split' && isBspLayout(layout))
                     dwindleRaw.set(this.shapeKey(key, layout), this.core.bsp.dwindleShapeToString(tree));
             }

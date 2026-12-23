@@ -15,7 +15,10 @@
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import { PlaidSubsystem } from './subsystem.js';
+import { carriedBack, mergedOrder, prunedTree, same, withoutAuto } from './arrangement.js';
 import { isBspLayout } from './helpers.js';
 import { sessionState } from './session-state.js';
 
@@ -28,6 +31,9 @@ const SETTLE_RETRIES = 10;
 
 // A frame the configure ticks sent counts as theirs this long (a late commit).
 const TICK_SETTLE_MS = 2000;
+
+// A waiting workspace is held for this long at most (holdWorkspace).
+const HOLD_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Runs are told apart by number: the window keeps no reference to its run's
 // state (a landing diagnostic serializes the tree, windows included).
@@ -156,14 +162,23 @@ export class Monitors extends PlaidSubsystem {
     // No monitor: the keyed primary's group.
     groupKey(ws, mon) {
         const idx = typeof ws === 'number' ? ws : this.core.geometry.wsIndex(ws);
-        if (mon === undefined || mon === null) return idx;
+        if (mon === undefined || mon === null) return this.evacKey(idx, this.keyedPrimaryConn()) ?? idx;
         return this.groupKeyFor(idx, this.monConn(mon));
+    }
+
+    // The temporary key ("e@N") of a group that holds an unplugged display's
+    // windows, or null. What they are arranged by is kept under it, so the
+    // workspace's own layout and ratios stay as they were. Never saved.
+    evacKey(idx, conn) {
+        if (!this.core._evacGroups?.size) return null;
+        const rec = this.core._evacGroups.get(global.workspace_manager.get_workspace_by_index(idx));
+        return rec && rec.conn === conn ? rec.key : null;
     }
 
     groupKeyFor(idx, conn) {
         if (conn !== null && conn !== undefined && conn !== this.keyedPrimaryConn() && this.fixedConn(conn))
             return `m@${conn}`;
-        return this.slotKeyFor(idx, conn);
+        return this.evacKey(idx, conn ?? this.keyedPrimaryConn()) ?? this.slotKeyFor(idx, conn);
     }
 
     // The per-workspace key of a slot, fixed groups or not: what the
@@ -240,6 +255,7 @@ export class Monitors extends PlaidSubsystem {
             for (const k of objs) map?.delete(k);
         }
         this.core._groupObjs?.delete(ws);
+        if (this.core._evacGroups?.has(ws)) this.closeEvacGroup(ws);
     }
 
     windowConn(win) {
@@ -395,8 +411,17 @@ export class Monitors extends PlaidSubsystem {
             for (const [win, conn] of this.core._windowMonitors ?? []) {
                 if (conn === old) this.core._windowMonitors.set(win, cur);
             }
+            for (const rec of this.core._evacGroups?.values() ?? []) {
+                if (rec.conn === old) rec.conn = cur;
+            }
             this.core.debugLog(`monitors: primary group ${old} is ${cur}`);
             return true;
+        }
+        this.keepExPrimary(old);
+        // Windows waiting in the old primary's group join a fixed group. Laid
+        // out by theirs again when that ends.
+        for (const rec of this.core._evacGroups?.values() ?? []) {
+            if (rec.conn === old && this.onlyPrimary()) rec.displaced = true;
         }
         const rekey = (k) => {
             const p = Monitors.parseGroupKey(k);
@@ -635,21 +660,32 @@ export class Monitors extends PlaidSubsystem {
             // Every writer of _windowMonitors keeps it to managed windows; this
             // keeps the pass correct if one ever does not.
             if (!this.core._windowWorkspaces.has(win) || win === this.core._backgroundAppWin) continue;
-            // A drag regroups at its end; our own animation is passing over.
-            if (win === this.core._grabbedWindow || this.ownMoveInFlight(win)) continue;
+            // A drag regroups at its end.
+            if (win === this.core._grabbedWindow) continue;
             const mon = win.get_monitor();
             if (mon < 0) continue;
             const to = this.monConn(mon);
             if (to === conn) {
-                // Back on the monitor it left without a regroup: nothing to restore.
-                const e = evacuated.get(win);
-                if (e && this.connMon(e.conn) >= 0) evacuated.delete(win);
+                this.keepWaiting(win);
                 continue;
             }
+            // Our own animation is passing over.
+            if (this.ownMoveInFlight(win)) continue;
             moves.push({ win, conn, to, gone: this.connMon(conn) < 0 });
         }
-        const targets = this.evacuationTargets(moves.filter(m => m.gone));
+        // The display it left is back as the one it is on goes (a laptop docked
+        // with its lid closed): it goes home, not to another workspace.
+        const targets = this.evacuationTargets(moves.filter(m => m.gone && !this.recordFor(m.win, m.to)));
         const saved = new Set();
+        const homes = [], opened = [];
+        const parts = new Map(), returns = new Map(), reopened = new Map();
+        // As the waiting windows were arranged (noteShown), whatever became of
+        // their workspace since.
+        for (const { rec } of evacuated.values()) {
+            if (!rec) continue;
+            parts.set(rec, rec.now && { now: rec.now, shown: rec.shown });
+            if (this.connMon(rec.home.conn) >= 0) rec.home.back = true;
+        }
         const lost = new Set(), sentTo = new Set(), back = new Set();
         let sent = 0, returned = 0;
         for (const { win, conn, to, gone } of moves) {
@@ -661,32 +697,74 @@ export class Monitors extends PlaidSubsystem {
             if (target) {
                 // Change workspace while still in the old group: the order and
                 // the old tree follow the move, then the window joins `to` there.
-                evacuated.set(win, { conn, source: this.core._windowWorkspaces.get(win) ?? win.get_workspace(), target });
+                const source = this.core._windowWorkspaces.get(win) ?? win.get_workspace();
+                const home = this.homeArrangement(conn, source, homes);
+                // Already waiting for another display: that one comes next.
+                const last = evacuated.get(win);
+                const leg = { home, part: last?.rec?.conn === conn ? parts.get(last.rec) : null };
+                const e = { conn, source, target, home, rec: null, legs: [], prev: this.withLeg(last, leg) };
+                evacuated.set(win, e);
+                if (this.openEvacGroup(target, to, home)) opened.push(target);
+                const rec = this.core._evacGroups.get(target);
+                if (rec?.conn === to) e.rec = rec;
                 this.core.debugLog(`evacuate: ${win.get_wm_class_instance() || '?'} id=${win.get_id()} ${conn} ` +
-                    `ws=${this.core.geometry.wsIndex(evacuated.get(win).source)} -> ws=${this.core.geometry.wsIndex(target)}`);
+                    `ws=${this.core.geometry.wsIndex(source)} -> ws=${this.core.geometry.wsIndex(target)}`);
                 if (win.get_workspace() !== target) win.change_workspace(target);
                 this.followMove(win);
                 sent++;
                 lost.add(conn);
                 sentTo.add(target);
             } else {
-                const e = evacuated.get(win);
-                if (e && e.conn === to) {
+                const e = this.recordFor(win, to);
+                if (e) {
+                    const last = evacuated.get(win);
                     evacuated.delete(win);
-                    if (this.restoreEvacuated(win, e)) {
+                    const home = this.restoreEvacuated(win, e, last.target);
+                    this.moveWindowToGroup(win, to, cause);
+                    if (home) {
                         returned++;
                         back.add(to);
                         // Shown on every workspace now: back in its home order.
-                        if (this.fixedConn(to)) {
-                            this.moveWindowToGroup(win, to, cause);
-                            this.adoptIntoWorkspace(win, e.source);
-                            continue;
-                        }
+                        if (this.fixedConn(to)) this.adoptIntoWorkspace(win, e.source);
                     }
+                    this.noteReturn(returns, win, to, e, last.rec?.conn === conn ? last.rec : null, parts);
+                    const prev = this.stillAway(e.prev);
+                    if (prev) {
+                        // Back where it waited for a display still away.
+                        const ws = this.core._windowWorkspaces.get(win);
+                        const r = { ...prev, target: ws, rec: null, legs: prev.legs.slice(0, prev.legs.findIndex(l => l.home === e.home)) };
+                        evacuated.set(win, r);
+                        if (!reopened.has(ws)) reopened.set(ws, { conn: to, home: prev.home, from: e.home, records: new Map() });
+                        reopened.get(ws).records.set(win, r);
+                    }
+                    continue;
                 }
             }
+            this.keepWaiting(win);
             this.moveWindowToGroup(win, to, cause);
         }
+        for (const target of opened) {
+            const rec = this.core._evacGroups.get(target);
+            if (rec) this.placeArrangement(target, rec.conn, rec.home);
+        }
+        for (const [ws, { conn, home, from, records }] of reopened) {
+            // Windows that joined them there and came back with them, too.
+            const known = returns.get(this.groupObjFor(ws, conn))?.homes.get(from)?.wins;
+            if (!this.openEvacGroup(ws, conn, home, known)) continue;
+            const rec = this.core._evacGroups.get(ws);
+            for (const r of records.values()) r.rec = rec;
+        }
+        for (const r of returns.values()) this.placeReturned(r);
+        for (const [ws, { from }] of reopened) {
+            const rec = this.core._evacGroups.get(ws);
+            if (!rec) continue;
+            rec.now = this.readArrangement(ws, rec.conn);
+            // What they left with was that display's own (fixed): the start.
+            rec.shown = from.shown ?? this.readArrangement(ws, rec.conn);
+        }
+        this.pruneEvacGroups();
+        this.placeDisplaced();
+        this.core._exPrimaries = null;
         this.cleanupEvacuation();
         this.monitorChangeNotice(lost, sent, sentTo, back, returned);
     }
@@ -694,6 +772,349 @@ export class Monitors extends PlaidSubsystem {
     evacuated() {
         if (!this.core._evacuated) this.core._evacuated = new Map();
         return this.core._evacuated;
+    }
+
+    // Why the window waits where it is: { conn, source, target, home, rec,
+    // legs, prev } for its display `conn`. prev: it was waiting for another
+    // display already when it left `conn`. legs: the displays it waited on and
+    // had to leave since, oldest first, each with the home read there and how
+    // they were arranged ({ now, shown } of its rec).
+    recordFor(win, conn) {
+        for (let e = this.evacuated().get(win); e; e = e.prev) {
+            if (e.conn === conn) return e;
+        }
+        return null;
+    }
+
+    // The record without the displays that are connected; null: none is away.
+    stillAway(e) {
+        if (!e) return null;
+        const prev = this.stillAway(e.prev);
+        if (this.connMon(e.conn) >= 0) return prev;
+        return prev === e.prev ? e : { ...e, prev };
+    }
+
+    // A display the window waits for is back without it: nothing to restore.
+    awaitOnlyAway(win) {
+        const e = this.evacuated().get(win);
+        const r = this.stillAway(e);
+        if (e && !r) this.evacuated().delete(win);
+        else if (r !== (e ?? null)) this.evacuated().set(win, { ...r, target: e.target, rec: e.rec });
+    }
+
+    // The user moved the window: it stays there, also when its display returns.
+    endWait(win) {
+        if (this.core._evacuated?.delete(win)) this.pruneEvacGroups();
+    }
+
+    withLeg(e, leg) {
+        return e && { ...e, legs: [...e.legs, leg], prev: this.withLeg(e.prev, leg) };
+    }
+
+    // The workspaces windows wait on, also while they are shown on every one.
+    waitingWorkspaces() {
+        return new Set([...this.evacuated().values()].map(e => e.target));
+    }
+
+    // The workspaces windows are to go back to, for any display away.
+    awaitedWorkspaces() {
+        const out = new Set();
+        for (const first of this.core._evacuated?.values() ?? []) {
+            for (let e = first; e; e = e.prev) out.add(e.source);
+        }
+        return out;
+    }
+
+    // Workspaces on the primary only: as the displays change, mutter shows a
+    // waiting window on every workspace or puts it on the active one. The
+    // settled pass, still to come, decides. At any other time the user did it.
+    changedByMutter(win) {
+        return !!this.core._monitorsSettling && !!this.core._evacuated?.has(win) && this.onlyPrimary();
+    }
+
+    // The same window in that pass: back to its waiting workspace. It stays
+    // where mutter put it if it no longer waits, or if that workspace is gone:
+    // it then waits there, without the arrangement until its display returns.
+    keepWaiting(win) {
+        if (!this.evacuated().has(win)) return;
+        this.awaitOnlyAway(win);
+        if (win.is_on_all_workspaces()) return;
+        const e = this.core._evacuated.get(win);
+        if (e && this.core.geometry.wsIndex(e.target) < 0) e.target = win.get_workspace();
+        else if (e && (win.get_workspace() !== e.target || this.core._windowWorkspaces.get(win) !== e.target)) {
+            if (win.get_workspace() !== e.target) win.change_workspace(e.target);
+            const rec = this.core._evacGroups?.get(e.target);
+            if (rec) rec.displaced = true;
+        }
+        this.followMove(win);
+    }
+
+    // The shell removes a workspace without windows of its own (dynamic
+    // workspaces), and one whose windows are shown on every workspace counts
+    // as such: a waiting workspace is held until its windows have left.
+    holdWorkspace(ws, hold) {
+        if (this.core.geometry.wsIndex(ws) >= 0) Main.wm.keepWorkspaceAlive?.(ws, hold ? HOLD_MS : 1);
+    }
+
+    // Temporary arrangements whose windows were moved by mutter or the shell,
+    // not the user (rec.displaced): laid out as before.
+    placeDisplaced() {
+        for (const [ws, rec] of this.core._evacGroups ?? []) {
+            if (!rec.displaced || this.fixedConn(rec.conn)) continue;
+            rec.displaced = false;
+            this.placeArrangement(ws, rec.conn, rec.now ?? rec.home, { keepAuto: true });
+        }
+    }
+
+    // The shell inserts a workspace at `pos`: its windows and all after move up
+    // one workspace, and so does what waits there or is to go back there. It
+    // moves them one by one, right after this: then placeDisplaced.
+    workspaceInserted(pos) {
+        const wm = global.workspace_manager;
+        const up = new Map();
+        for (let i = pos; i < wm.get_n_workspaces() - 1; i++) up.set(wm.get_workspace_by_index(i), wm.get_workspace_by_index(i + 1));
+        const moved = ws => up.get(ws) ?? ws;
+        const homes = new Set();
+        for (const [win, first] of this.evacuated()) {
+            for (let e = first; e; e = e.prev) {
+                e.source = moved(e.source);
+                e.target = moved(e.target);
+                homes.add(e.home);
+            }
+            // The shell leaves out a window shown on every workspace.
+            if (win.is_on_all_workspaces()) this.adoptIntoWorkspace(win, first.target);
+        }
+        for (const home of homes) home.source = moved(home.source);
+        const c = this.core;
+        if (c._evacGroups) {
+            for (const ws of c._evacGroups.keys()) this.holdWorkspace(ws, false);
+            c._evacGroups = new Map([...c._evacGroups].map(([ws, rec]) => [moved(ws), rec]));
+            for (const [ws, rec] of c._evacGroups) {
+                this.holdWorkspace(ws, true);
+                rec.displaced = true;
+            }
+        }
+        if (c._evacTargets) {
+            c._evacTargets = new Map([...c._evacTargets].map(([key, ws]) => {
+                const at = key.lastIndexOf('|') + 1, i = Number(key.slice(at));
+                return [i >= pos ? `${key.slice(0, at)}${i + 1}` : key, moved(ws)];
+            }));
+        }
+        if (c._createdEvacTargets) c._createdEvacTargets = new Set([...c._createdEvacTargets].map(moved));
+    }
+
+    // The saved shapes of temporary arrangements, which no setting holds: for
+    // a map read from the settings anew.
+    temporaryShapes() {
+        return [...(this.core._persistedDwindleByIndex ?? [])].filter(([k]) => String(k).startsWith('e@'));
+    }
+
+    // The arrangement of group (ws, conn) now.
+    readArrangement(ws, conn) {
+        const c = this.core;
+        const key = this.groupKeyFor(c.geometry.wsIndex(ws), conn);
+        const stack = c._stackRatios.get(key) ?? c._persistedStackByIndex?.get(key);
+        return {
+            layout: c.windows.layoutForKey(key),
+            master: c._masterRatios.get(key) ?? c._persistedMasterByIndex?.get(key) ?? null,
+            stack: stack ? new Map(stack) : null,
+            tree: c.bsp.bspClone(c._bspTrees.get(this.groupObjFor(ws, conn)) ?? null),
+            order: this.groupOrder(ws, conn),
+        };
+    }
+
+    // The same, also for the primary of before this pass (keepExPrimary).
+    arrangementOf(ws, conn) {
+        return this.core._exPrimaries?.get(conn)?.get(ws) ?? this.readArrangement(ws, conn);
+    }
+
+    // The primary is about to change: its groups as they are now. Under the
+    // new primary its workspaces' groups can be one fixed group, whose key and
+    // tree would stand for all of them. Until the pass that regroups.
+    keepExPrimary(conn) {
+        const wm = global.workspace_manager;
+        if (!this.core._exPrimaries) this.core._exPrimaries = new Map();
+        if (!wm || this.core._exPrimaries.has(conn)) return;
+        const groups = new Map();
+        for (let i = 0; i < wm.get_n_workspaces(); i++) {
+            const ws = wm.get_workspace_by_index(i);
+            if (ws && this.groupOrder(ws, conn).length > 0) groups.set(ws, this.readArrangement(ws, conn));
+        }
+        this.core._exPrimaries.set(conn, groups);
+    }
+
+    // The group's windows in layout order, floating ones too.
+    groupOrder(ws, conn) {
+        // As in groupKeyFor: until it is keyed anew, a former primary has a
+        // group per workspace.
+        if (conn !== this.keyedPrimaryConn() && this.fixedConn(conn)) return [...(this.core._windowMonitors ?? [])].filter(([, c]) => c === conn).map(([w]) => w);
+        return (this.core._workspaceOrders.get(ws) ?? []).filter(w => this.windowConn(w) === conn);
+    }
+
+    // What a gone display's windows go back to: its arrangement on `source`
+    // before the first one left. A fixed display has one for all its windows.
+    // Windows of it that are away already have it, unless it was back since.
+    // homes: this pass's. temporary: they waited on it for another display, by
+    // that one's arrangement (shown: as noteShown); not the workspace's own.
+    homeArrangement(conn, source, homes) {
+        const known = [...homes, ...[...(this.core._evacGroups?.values() ?? [])].map(r => r.home)]
+            .find(h => h.conn === conn && !h.back && (h.source === null || h.source === source));
+        if (known) return known;
+        const from = this.core._evacGroups?.get(source);
+        const one = this.fixedConn(conn) && !this.core._exPrimaries?.has(conn);
+        const temporary = !one && from?.conn === conn;
+        const home = { conn, source: one ? null : source, temporary, shown: temporary ? from.shown : null,
+            ...this.arrangementOf(source, conn) };
+        homes.push(home);
+        return home;
+    }
+
+    // Group (target, conn) is about to take a gone display's windows: it lays
+    // them out as they were (placeArrangement, once they are there). Not a
+    // group with windows of its own (other than `known`), nor a fixed one.
+    // true: opened now.
+    openEvacGroup(target, conn, home, known = new Set()) {
+        if (!this.core._evacGroups) this.core._evacGroups = new Map();
+        const groups = this.core._evacGroups;
+        if (groups.has(target) || this.fixedConn(conn) || this.groupOrder(target, conn).some(w => !known.has(w))) return false;
+        const used = new Set([...groups.values()].map(r => r.key));
+        let n = 1;
+        while (used.has(`e@${n}`)) n++;
+        groups.set(target, { key: `e@${n}`, conn, home, shown: null, now: null, displaced: false });
+        this.holdWorkspace(target, true);
+        this.core.debugLog(`evacuate: arrangement of ${home.conn} -> ws=${this.core.geometry.wsIndex(target)} key=e@${n} ` +
+            `layout=${home.layout} shape=${this.core.bsp.dwindleShapeToString(home.tree)}`);
+        return true;
+    }
+
+    // The group's own rules again, for any window left in it.
+    closeEvacGroup(ws) {
+        const { key } = this.core._evacGroups.get(ws);
+        this.core._evacGroups.delete(ws);
+        this.holdWorkspace(ws, false);
+        for (const map of this.groupIndexMaps()) {
+            for (const k of [...(map?.keys() ?? [])]) {
+                if (k === key || String(k).startsWith(`${key}:`)) map.delete(k);
+            }
+        }
+        this.core.debugLog(`evacuate: arrangement ${key} done`);
+        this.core.layouts.retileWorkspace(ws);
+    }
+
+    // A temporary arrangement ends with the last unplugged display's window in
+    // its group (returned, closed, moved away).
+    pruneEvacGroups() {
+        for (const [ws, rec] of [...(this.core._evacGroups ?? [])]) {
+            const held = [...this.evacuated()].some(([w, e]) => e.target === ws && this.windowConn(w) === rec.conn);
+            if (!held) this.closeEvacGroup(ws);
+        }
+    }
+
+    // Group (ws, mon) was laid out. A temporary arrangement is kept with its
+    // windows (rec.now), not read when their display returns: by then the
+    // shell can have removed the workspace, and mutter moved the windows. The
+    // first layout is rec.shown: what this display made of it (minimum sizes,
+    // Spiral's orientation) is no change by the user.
+    noteShown(ws, mon) {
+        const rec = this.core._evacGroups?.get(ws);
+        if (!rec || rec.conn !== this.monConn(mon) || this.fixedConn(rec.conn)) return;
+        if (this.core._monitorsSettling || this.core._regroupId || rec.displaced) return;
+        rec.now = this.readArrangement(ws, rec.conn);
+        rec.shown ??= this.readArrangement(ws, rec.conn);
+    }
+
+    // Call before Plaid itself changes the group's master or stack ratios (a
+    // minimum size); the function it returns, after. Those changes are none by
+    // the user either.
+    autoAdjusts(ws, mon) {
+        const rec = this.core._evacGroups?.size ? this.core._evacGroups.get(ws) : null;
+        if (!rec?.shown || rec.conn !== this.monConn(mon) || this.fixedConn(rec.conn)) return () => {};
+        const names = ['master', 'stack'];
+        const before = this.readArrangement(ws, rec.conn);
+        const untouched = names.filter(n => same(before[n], rec.shown[n]));
+        return () => {
+            const after = this.readArrangement(ws, rec.conn);
+            for (const n of untouched) rec.shown[n] = after[n];
+        };
+    }
+
+    // Lay group (ws, conn) out by an arrangement: the windows of it that are in
+    // the group take their places, one that is gone closes up, one it does not
+    // know is added at the next retile. exact: keep Spiral's directions too, not
+    // the ones this display's shape would give. keepAuto: what minimum sizes
+    // did to the ratios stays marked as such (noteAutoRatio).
+    placeArrangement(ws, conn, arr, { exact = false, keepAuto = false } = {}) {
+        const c = this.core;
+        const mon = this.connMon(conn);
+        const key = this.groupKeyFor(c.geometry.wsIndex(ws), conn);
+        if (c.windows.layoutForKey(key) !== arr.layout) c._workspaceLayouts.set(key, arr.layout);
+        if (arr.master !== null) c._masterRatios.set(key, arr.master);
+        if (arr.stack) c._stackRatios.set(key, new Map(arr.stack));
+        const wins = this.groupOrder(ws, conn);
+        const known = new Set(arr.order);
+        const next = mergedOrder(wins, arr.order.concat(wins.filter(w => !known.has(w))));
+        if (this.fixedConn(conn)) {
+            // Its order is the record's.
+            for (const w of next) {
+                c._windowMonitors.delete(w);
+                c._windowMonitors.set(w, conn);
+            }
+        } else {
+            const order = c.windows.getWorkspaceOrder(ws);
+            order.splice(0, order.length, ...mergedOrder(order, next));
+        }
+        const here = new Set(wins);
+        const tree = this.groupPlaces(ws, mon) && isBspLayout(arr.layout) ? prunedTree(arr.tree, w => here.has(w)) : null;
+        if (!keepAuto) withoutAuto(tree);
+        if (tree) {
+            const obj = this.groupObjFor(ws, conn);
+            c._bspTrees.set(obj, tree);
+            c._bspLaidOutAs?.set(obj, arr.layout);
+            // These ratios, not the saved shape's, and saved as the shape.
+            c._dwindleLeafSigs?.set(obj, this.getWindowsForGroup(ws, mon)
+                .filter(w => !c.windows.isFloating(w)).map(w => w.get_id()).join(','));
+            c.layouts.refreshSavedShape(ws, tree, mon);
+            const workArea = exact ? this.monitorWorkArea(ws, mon) : null;
+            const area = workArea && c.geometry.outsideArea(workArea);
+            if (area) c.bsp.keepOrientation(tree, area);
+        }
+        c.layouts.retileWorkspace(ws);
+    }
+
+    // A window is back in its display's group: the group's windows by the
+    // arrangement they left with, and the temporary ones (rec) they were in
+    // meanwhile.
+    noteReturn(returns, win, conn, e, rec, parts) {
+        if (!e.home) return;
+        const ws = this.core._windowWorkspaces.get(win);
+        const obj = this.groupObjFor(ws, conn);
+        if (!returns.has(obj)) returns.set(obj, { ws, conn, homes: new Map() });
+        const homes = returns.get(obj).homes;
+        if (!homes.has(e.home)) homes.set(e.home, { wins: new Set(), parts: new Map() });
+        const h = homes.get(e.home);
+        h.wins.add(win);
+        const part = parts.get(rec);
+        if (part) h.parts.set(rec, { ...part, legs: e.legs });
+    }
+
+    // The display's group as it was left, or (undock-keep-changes) as its
+    // windows were rearranged meanwhile. Two arrangements in one group (it is
+    // fixed now and was not): the one with most windows.
+    placeReturned({ ws, conn, homes }) {
+        const [home, { parts }] = [...homes].sort((a, b) => b[1].wins.size - a[1].wins.size)[0];
+        if (parts.size > 0 && this.core._settings.get_boolean('undock-keep-changes')) {
+            const members = new Set(this.groupOrder(ws, conn));
+            for (const { legs } of parts.values()) {
+                for (const { part } of legs) if (part) Object.assign(home, carriedBack(home, [part], members));
+            }
+            Object.assign(home, carriedBack(home, [...parts.values()], members));
+        }
+        // Without the windows it was for, the workspace has its own rules.
+        if (home.temporary && !this.evacKey(this.core.geometry.wsIndex(ws), conn)) return;
+        this.core.debugLog(`evacuate: arrangement of ${conn} back on ws=${this.core.geometry.wsIndex(ws)} ` +
+            `layout=${home.layout} shape=${this.core.bsp.dwindleShapeToString(home.tree)}`);
+        this.placeArrangement(ws, conn, home, { exact: true });
+        this.core.persistence.scheduleSaveLayouts();
     }
 
     // A workspace no window of its own is on (windows shown on every
@@ -721,8 +1142,9 @@ export class Monitors extends PlaidSubsystem {
             groups.get(key).wins.push(d.win);
         }
         // A source stays as it was, for the windows' return.
-        const used = new Set([...groups.values()].map(g => g.src));
+        const used = new Set([...this.awaitedWorkspaces(), ...[...groups.values()].map(g => g.src)]);
         const usable = (ws) => ws && geo.wsIndex(ws) >= 1 && ws !== this.core._backgroundAppParkingWs && !used.has(ws);
+        const taken = this.waitingWorkspaces();
         const sorted = [...groups].sort((a, b) => a[1].idx - b[1].idx || (a[0] < b[0] ? -1 : 1));
         for (const [key, g] of sorted) {
             let target = this.core._evacTargets.get(key);
@@ -732,7 +1154,7 @@ export class Monitors extends PlaidSubsystem {
                 let shown = null;
                 for (let i = 1; i < wm.get_n_workspaces() && !target; i++) {
                     const ws = wm.get_workspace_by_index(i);
-                    if (!usable(ws) || !this.wsEmpty(ws)) continue;
+                    if (!usable(ws) || taken.has(ws) || !this.wsEmpty(ws)) continue;
                     if (ws === active) shown ??= ws;
                     else target = ws;
                 }
@@ -754,16 +1176,22 @@ export class Monitors extends PlaidSubsystem {
     }
 
     // An evacuated window mutter brought back to its monitor goes to its
-    // source workspace, unless the source is gone. (Moved by hand meanwhile,
-    // it has no record: windows.js drops it.) A fixed monitor's window is
-    // shown on every workspace: the caller puts it in its home order.
-    restoreEvacuated(win, e) {
+    // source workspace, or stays on the waiting one (`target`) if the source is
+    // gone. (Moved by hand meanwhile, it has no record: windows.js drops it.) A
+    // fixed monitor's window is shown on every workspace: the caller puts it in
+    // its home order.
+    restoreEvacuated(win, e, target) {
         const srcIdx = e.source ? this.core.geometry.wsIndex(e.source) : -1;
-        if (srcIdx < 1 || global.workspace_manager.get_workspace_by_index(srcIdx) !== e.source) return false;
+        if (srcIdx < 1 || global.workspace_manager.get_workspace_by_index(srcIdx) !== e.source) {
+            // Not where mutter put it (changedByMutter), with windows from
+            // other workspaces.
+            if (!this.fixedConn(e.conn) && this.core.geometry.wsIndex(target) >= 0 && win.get_workspace() !== target) win.change_workspace(target);
+            return false;
+        }
         this.core.debugLog(`evacuate: restore ${win.get_wm_class_instance() || '?'} id=${win.get_id()} ` +
             `ws=${this.core.geometry.wsIndex(e.target)} -> ws=${srcIdx}`);
-        if (!this.fixedConn(e.conn) && win.get_workspace() !== e.source) {
-            win.change_workspace(e.source);
+        if (!this.fixedConn(e.conn)) {
+            if (win.get_workspace() !== e.source) win.change_workspace(e.source);
             this.followMove(win);
         }
         return true;
@@ -784,13 +1212,16 @@ export class Monitors extends PlaidSubsystem {
             if (this.connMon(key.slice(0, key.lastIndexOf('|'))) >= 0) this.core._evacTargets.delete(key);
         }
         const active = wm.get_active_workspace();
+        const awaited = this.awaitedWorkspaces();
         for (const ws of [...(this.core._createdEvacTargets ?? [])]) {
             const idx = this.core.geometry.wsIndex(ws);
             if (idx < 1 || wm.get_workspace_by_index(idx) !== ws) {
                 this.core._createdEvacTargets.delete(ws);
                 continue;
             }
-            if (ws === active || !this.wsEmpty(ws)) continue;
+            // A fixed display's windows show on every workspace; this can be
+            // the one they belong to.
+            if (ws === active || !this.wsEmpty(ws) || awaited.has(ws) || [...this.core._windowWorkspaces.values()].includes(ws)) continue;
             this.core.debugLog(`evacuate: removed ws=${idx}`);
             this.core._createdEvacTargets.delete(ws);
             wm.remove_workspace(ws, this.core.currentTime());
@@ -855,6 +1286,8 @@ export class Monitors extends PlaidSubsystem {
         if (!this.core._windowMonitors?.has(win)) return false;
         const from = this.windowConn(win);
         if (from === conn) return false;
+        // Its display gone: mutter moved it, during a drag.
+        if (cause !== 'hotplug' && cause !== 'resume' && this.connMon(from) >= 0) this.endWait(win);
         // Out of a fixed group into a workspace's: the workspace it shows on.
         if (this.fixedConn(from) && !this.fixedConn(conn)) this.adoptIntoWorkspace(win, win.get_workspace());
         const ws = this.core._windowWorkspaces.get(win) ?? win.get_workspace();
@@ -887,6 +1320,7 @@ export class Monitors extends PlaidSubsystem {
         }
         win._plaidTickSent = null;
         this.core.transforms.release(win);
+        this.pruneEvacGroups();
     }
 
     // a and b trade places across two monitors: each takes the other's leaf,
@@ -910,6 +1344,8 @@ export class Monitors extends PlaidSubsystem {
         }
         this.setWindowGroup(a, cb, 'swap');
         this.setWindowGroup(b, ca, 'swap');
+        this.endWait(a);
+        this.endWait(b);
     }
 
     // A fixed group's window stays in the order of the workspace it came
@@ -960,6 +1396,17 @@ export class Monitors extends PlaidSubsystem {
         const dropped = this.core._grabDropped;
         this.core._grabDropped = false;
         if (!this.core._settings || this.core._shuttingDown || !this.core._windowMonitors?.has(win)) return;
+        // Put on another workspace by mutter during the drag (changedByMutter):
+        // it stays where the user let it go. Its display can be back by now.
+        const e = this.core._evacuated?.get(win);
+        if (e) {
+            if (!win.is_on_all_workspaces()) {
+                this.followMove(win);
+                if (win.get_workspace() !== e.target) this.endWait(win);
+            }
+            this.awaitOnlyAway(win);
+            this.pruneEvacGroups();
+        }
         if (dropped && this.windowMon(win) >= 0) return;
         const mon = win.get_monitor();
         if (mon >= 0)
@@ -982,6 +1429,10 @@ export class Monitors extends PlaidSubsystem {
 
     destroy() {
         this.clearSettleTimer();
+        // A lock keeps them; without Plaid nothing would let them go.
+        if (!Main.sessionMode.isLocked) {
+            for (const ws of this.core._evacGroups?.keys() ?? []) this.holdWorkspace(ws, false);
+        }
         this.core._monitorsSettling = false;
         this.core._monitorSettleFirst = 0;
         this.core._monitorSettleRetries = 0;

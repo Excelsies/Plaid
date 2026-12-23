@@ -234,7 +234,9 @@ export class Signals extends PlaidSubsystem {
         });
         for (const key of ['workspace-dwindle-trees', 'monitor-workspace-dwindle-trees']) {
             this.connectObject(this.core._settings, `changed::${key}`, () => {
+                const temporary = this.core.monitors.temporaryShapes();
                 this.core._persistedDwindleByIndex = this.core.persistence.parsePersistedDwindleShapes();
+                for (const [key, shape] of temporary) this.core._persistedDwindleByIndex.set(key, shape);
             });
         }
         this.connectObject(this.core._settings, 'changed::inside-gap', () => this.core.layouts.retileAll());
@@ -375,6 +377,7 @@ export class Signals extends PlaidSubsystem {
         if (insert && index === insert.before) {
             this._pendingInsert = null;
             this.core.persistence.shiftWorkspaceIndexKeys(insert.pos, +1);
+            this.core.monitors.workspaceInserted(insert.pos);
         }
         this.core.bgApp.scheduleBackgroundAppParkingFix();
     }
@@ -392,6 +395,7 @@ export class Signals extends PlaidSubsystem {
                 original.call(this, pos);
             } finally {
                 signals._pendingInsert = null;
+                if (signals.core._settings) signals.core.monitors.placeDisplaced();
             }
         });
     }

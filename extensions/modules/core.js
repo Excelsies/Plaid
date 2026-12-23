@@ -152,11 +152,15 @@ export class PlaidCore {
         // Fixed groups (monitors.fixedConn), one object per connector.
         this._fixedGroupObjs = new Map();
         // Windows of a removed monitor moved to an unused workspace
-        // (monitors.regroupWindows): window -> {conn, source, target}; the
-        // target per "conn|source index"; the workspaces made for it.
+        // (monitors.regroupWindows): window -> monitors.recordFor;
+        // the target per "conn|source index"; the workspaces made for it; the
+        // groups laid out as on the removed monitor: workspace -> {key, conn,
+        // home, shown, now, displaced}; a former primary's groups until the next regroup.
         this._evacuated = new Map();
         this._evacTargets = new Map();
         this._createdEvacTargets = new Set();
+        this._evacGroups = new Map();
+        this._exPrimaries = null;
         this._monitorConnCache = null;
         this._monitorConnPartial = false;
         // A burst of monitor changes waiting for its settled pass (Monitors).
@@ -444,6 +448,9 @@ export class PlaidCore {
                 evacuated: this._evacuated,
                 evacTargets: this._evacTargets,
                 createdEvacTargets: this._createdEvacTargets,
+                evacGroups: this._evacGroups,
+                exPrimaries: this._exPrimaries,
+                evacShapes: this.monitors.temporaryShapes(),
                 keyedPrimary: this._keyedPrimary,
                 monitorSig: this.monitors.signature(),
             };
@@ -482,7 +489,10 @@ export class PlaidCore {
                 continue;
             }
             const oldWs = s.windowWorkspaces.get(win);
-            if (oldWs !== ws) {
+            // One that waits for an unplugged display stays with its waiting
+            // workspace while it is shown on every one.
+            const waits = s.evacuated?.has(win) && win.is_on_all_workspaces() && liveWorkspaces.has(oldWs);
+            if (oldWs !== ws && !waits) {
                 const oldOrder = s.workspaceOrders.get(oldWs);
                 if (oldOrder) {
                     const i = oldOrder.indexOf(win);
@@ -496,7 +506,7 @@ export class PlaidCore {
                 if (!order.includes(win)) order.push(win);
                 s.windowWorkspaces.set(win, ws);
             }
-            s.windowWSIndices.set(win, this.geometry.wsIndex(ws));
+            s.windowWSIndices.set(win, this.geometry.wsIndex(waits ? oldWs : ws));
         }
         for (const win of [...s.windowWSIndices.keys()]) {
             if (!s.windowWorkspaces.has(win))
@@ -569,6 +579,10 @@ export class PlaidCore {
         if (s.evacuated) this._evacuated = liveOnly(s.evacuated);
         if (s.evacTargets) this._evacTargets = s.evacTargets;
         if (s.createdEvacTargets) this._createdEvacTargets = s.createdEvacTargets;
+        if (s.evacGroups) this._evacGroups = s.evacGroups;
+        for (const ws of this._evacGroups?.keys() ?? []) this.monitors.holdWorkspace(ws, true);
+        if (s.exPrimaries) this._exPrimaries = s.exPrimaries;
+        for (const [key, shape] of s.evacShapes ?? []) this._persistedDwindleByIndex?.set(key, shape);
         if (s.lastRealFocusedWindow && alive(s.lastRealFocusedWindow))
             this._lastRealFocusedWindow = s.lastRealFocusedWindow;
         if (s.scratchpadWindows) {
@@ -601,10 +615,19 @@ export class PlaidCore {
             this._keyedPrimary = s.keyedPrimary;
             this.monitors.syncKeyedPrimary();
         }
+        this._resumeMonitorsMoved = !!s.monitorSig && s.monitorSig !== this.monitors.signature();
+        // Switched off and on, the displays as they were: the user moved a
+        // waiting window that is not where it waits.
+        if (!sessionState.lockCycle && !this._resumeMonitorsMoved) {
+            for (const [win, e] of [...this.monitors.evacuated()]) {
+                if (win.is_on_all_workspaces()) continue;
+                if (win.get_workspace() !== e.target || this.monitors.monConn(win.get_monitor()) !== this.monitors.windowConn(win))
+                    this.monitors.endWait(win);
+            }
+        }
         // Monitors removed, renamed or changed while disabled, and windows
         // moved between them: every window joins the monitor it is on.
         this.monitors.regroupWindows('resume');
-        this._resumeMonitorsMoved = !!s.monitorSig && s.monitorSig !== this.monitors.signature();
         this.debugLog(`tiling state restored (windows=${this._windowWorkspaces.size} trees=${this._bspTrees.size})`);
     }
 
@@ -684,6 +707,8 @@ export class PlaidCore {
         this._evacuated = null;
         this._evacTargets = null;
         this._createdEvacTargets = null;
+        this._evacGroups = null;
+        this._exPrimaries = null;
         this._keyedPrimary = null;
         this._workspaceLayouts = null;
         this._masterRatios = null;

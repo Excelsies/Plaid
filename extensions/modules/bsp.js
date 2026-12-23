@@ -7,6 +7,7 @@
 
 import Meta from 'gi://Meta';
 
+import { noteAutoRatio } from './arrangement.js';
 import { isBspLayout, isSpiralLayout } from './helpers.js';
 
 
@@ -142,6 +143,26 @@ export class Bsp {
         if (this.orientsSplits(ws, mon)) this.orientTree(tree, area, gap);
     }
 
+    // What orientLive re-orients on a change of.
+    orientSignature(tree, area) {
+        // Which windows share each split, in any child order: a swap split
+        // re-orients its own children (orientChildren) and is no structural
+        // change for the rest; a window moved into another split is one.
+        const shape = n => {
+            if (n.type !== 'split') return n.window ? String(n.window.get_id()) : n.type[0];
+            const [x, y] = [shape(n.first), shape(n.second)];
+            return x < y ? `(${x},${y})` : `(${y},${x})`;
+        };
+        // Only the area's size decides directions, not where the display is.
+        return `${area.w},${area.h}|${shape(tree)}`;
+    }
+
+    // The tree's directions are the wanted ones in this area: orientLive
+    // leaves them until something changes.
+    keepOrientation(tree, area) {
+        if (tree?.type === 'split') tree._orientSig = this.orientSignature(tree, area);
+    }
+
     // The one decision point for re-orienting group (ws, mon)'s own tree: only
     // when its structure or area changed since its last pass (a window opened,
     // closed, floated or moved in or out, a drop or movewindow, a restored
@@ -155,15 +176,7 @@ export class Bsp {
             delete tree._orientSig;
             return;
         }
-        // Which windows share each split, in any child order: a swap split
-        // re-orients its own children (orientChildren) and is no structural
-        // change for the rest; a window moved into another split is one.
-        const shape = n => {
-            if (n.type !== 'split') return n.window ? String(n.window.get_id()) : n.type[0];
-            const [x, y] = [shape(n.first), shape(n.second)];
-            return x < y ? `(${x},${y})` : `(${y},${x})`;
-        };
-        const sig = `${area.x},${area.y},${area.w},${area.h}|${shape(tree)}`;
+        const sig = this.orientSignature(tree, area);
         if (tree._orientSig === sig) return;
         const clear = n => {
             if (n.type !== 'split') return;
@@ -799,6 +812,7 @@ export class Bsp {
                 }
             }
         }
+        noteAutoRatio(node, before);
         if (node.ratio !== before)
             this.core.debugLog(`clamp: ${node.direction}-split ratio ${before.toFixed(4)} -> ${node.ratio.toFixed(4)} ` +
                 `mins=${node.first._minW || 0}x${node.first._minH || 0}/${node.second._minW || 0}x${node.second._minH || 0}`);
@@ -844,6 +858,7 @@ export class Bsp {
                     parent.ratio = Math.max(0.05, Math.min(parent.ratio, 1 - f.height / axisSize));
                 }
             }
+            noteAutoRatio(parent, before);
             return parent.ratio !== before;
         }
         if (node.type !== 'split') return false;

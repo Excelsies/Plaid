@@ -26,12 +26,24 @@ Releases older than v50.43 predate this changelog; see the git history and the
   turns its border, rounded corners and blur off if any is showing, otherwise
   on. They work on listed windows too, never change the lists, and last until
   that window closes. An effect that is off in Plaid's settings stays off.
+
 - **A split no longer shifts because its windows were off screen.** Windows moved
   or resized on a workspace you are not looking at can be slow to follow; Plaid
   took their old size for a minimum and bent the split to it.
 - **Windows go back to their workspaces when a display returns.** GNOME moves them
   before it reports the change, so Plaid took it for a move by you and left them on
   the workspace they had waited on.
+- **An unplugged display's windows keep their arrangement.** They used to be tiled
+  anew on the workspace they wait on, and again when the display returned. Now the
+  layout, splits and order stay as they were, there and back, also when GNOME has
+  removed the workspace they came from, and when several displays go or return one
+  after the other. The workspace they wait on gets its own layout back.
+- **New setting: Keep Changes Made While Undocked** (General, off by default). On:
+  how you rearrange those windows meanwhile is how the display returns. Off: it
+  returns as it was when unplugged.
+- **Docking with the lid closed returns windows to their workspaces.** When the
+  laptop's own display went off as the other came back, they were moved to yet
+  another workspace.
 
 ## v51.35 — 2026-12-15
 

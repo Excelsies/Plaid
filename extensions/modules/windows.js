@@ -636,6 +636,7 @@ export class Windows extends PlaidSubsystem {
                 this.core.monitors.removeFromGroupTree(win, ws, conn);
             this.core.layouts.retileWorkspace(ws);
         }
+        this.core.monitors.pruneEvacGroups();
         this.core.actions.noteClosed(win);
     }
 
@@ -649,7 +650,7 @@ export class Windows extends PlaidSubsystem {
         // to: it stays where it is put. (Shown on every workspace: its
         // display came back, not a move.)
         const ev = this.core._evacuated?.get(win);
-        if (ev && newWs && newWs !== ev.target && !win.is_on_all_workspaces()) this.core._evacuated.delete(win);
+        if (ev && newWs && newWs !== ev.target && !win.is_on_all_workspaces()) this.core.monitors.endWait(win);
         if (oldWs) {
             const order = this.getWorkspaceOrder(oldWs);
             const idx = order.indexOf(win);
@@ -669,6 +670,15 @@ export class Windows extends PlaidSubsystem {
             this.core._windowWSIndices.set(win, this.core.geometry.wsIndex(newWs));
             this.core.layouts.retileWorkspace(newWs);
         }
+    }
+
+    onWorkspaceChanged(win) {
+        // A fixed group's window is shown on every workspace: mutter reports
+        // each workspace switch as a change. Its order stays with the
+        // workspace it came from.
+        const monitors = this.core.monitors;
+        if (monitors.fixedConn(monitors.windowConn(win)) || monitors.changedByMutter(win)) return;
+        this.followWorkspace(win);
     }
 
     connectWindowSignals(win) {
@@ -721,12 +731,7 @@ export class Windows extends PlaidSubsystem {
         sigIds.push({ emitter: win, id: this.connectObject(win, 'unmanaging', () => this.core.actions.noteClosing(win)) });
         sigIds.push({ emitter: win, id: this.connectObject(win, 'unmanaged', () => this.removeWindow(win)) });
         sigIds.push({ emitter: win, id: this.connectObject(win, 'workspace-changed', () => {
-            // A fixed group's window is shown on every workspace: mutter
-            // reports each workspace switch as a change. Its order stays with
-            // the workspace it came from.
-            const monitors = this.core.monitors;
-            if (monitors.fixedConn(monitors.windowConn(win))) return;
-            this.followWorkspace(win);
+            this.onWorkspaceChanged(win);
         }) });
         sigIds.push({ emitter: win, id: this.connectObject(win, 'notify::minimized', () => {
             // Scratch members are float-class but stay in _windowWorkspaces

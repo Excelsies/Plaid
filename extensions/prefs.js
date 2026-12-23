@@ -132,6 +132,8 @@ export default class TilingWMPreferences extends ExtensionPreferences {
         const zoneRow = this._addSpinRow(group, settings, 'corner-resize-zone', _('Corner Zone'),
             _('Share of each edge end that resizes both directions (percent)'), 0, 45, 1, 5);
         settings.bind('corner-resize', zoneRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        this._addSwitchRow(group, settings, 'undock-keep-changes', _('Keep Changes Made While Undocked'),
+            _('An unplugged display returns the way you rearranged its windows, not as you left it'));
         this._addSwitchRow(group, settings, 'workspace-popup', _('Show Popups'),
             _('Show popups when switching workspaces and when tiling is toggled on or off'));
         this._addSwitchRow(group, settings, 'release-check-enabled', _('Auto Update'),
