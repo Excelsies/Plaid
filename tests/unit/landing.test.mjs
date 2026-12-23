@@ -247,6 +247,7 @@ function diagnosticRun(debug) {
   const win = landingWin();
   const ws = {};
   win.get_workspace = () => ws;
+  global.workspace_manager = { get_active_workspace: () => ws };
   const cyclic = fakeWin({ id: 2 });
   cyclic._plaidHomeWs = { _lastRemovedWindow: cyclic };
   self.geometry.wsIndex = () => 1;

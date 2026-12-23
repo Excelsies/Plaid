@@ -102,6 +102,7 @@ test('landing: a Spiral window stuck over its slot learns no minimum and bends n
     const w = win('a', { frame: { x: 0, y: 0, width: 900, height: 500 } });
     w.get_compositor_private = () => ({});
     w.get_maximize_flags = () => 0;
+    global.workspace_manager = { get_active_workspace: () => WS };
     let learned = 0;
     let bent = 0;
     self.placement.recordObservedMin = () => learned++;

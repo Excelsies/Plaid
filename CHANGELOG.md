@@ -26,6 +26,9 @@ Releases older than v50.43 predate this changelog; see the git history and the
   turns its border, rounded corners and blur off if any is showing, otherwise
   on. They work on listed windows too, never change the lists, and last until
   that window closes. An effect that is off in Plaid's settings stays off.
+- **A split no longer shifts because its windows were off screen.** Windows moved
+  or resized on a workspace you are not looking at can be slow to follow; Plaid
+  took their old size for a minimum and bent the split to it.
 
 ## v51.35 — 2026-12-15
 

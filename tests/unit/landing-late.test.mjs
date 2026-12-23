@@ -23,6 +23,8 @@ function world(frame) {
   win.get_compositor_private = () => actor;
   win.get_id = () => 1;
   win.get_workspace = () => WS;
+  win.is_on_all_workspaces = () => false;
+  global.workspace_manager = { get_active_workspace: () => WS };
   let f = { ...frame };
   win.get_frame_rect = () => ({ ...f });
   return { self, win, timers, retiles, WS, setFrame: (nf) => { f = { ...nf }; } };
@@ -45,4 +47,40 @@ test('late landing: still off its slot when the retry fires: the workspace retil
   t.setFrame({ x: 30, y: 36, width: 1500, height: 1389 });
   t.timers[0]();
   assert.deepEqual(t.retiles, [t.WS]);
+});
+
+// A window that keeps its old, larger size through two landing checks.
+const HELD = { x: 900, y: 36, width: 1200, height: 1400 };
+const NARROW = { targetX: 1582, targetY: 36, targetW: 970, targetH: 1400 };
+
+test('landing on a workspace that is not shown: nothing learned, bent, accepted or retried; once shown it is judged afresh', () => {
+  const t = world(HELD);
+  const learned = [], bent = [];
+  t.self.placement.recordObservedMin = (w) => learned.push(w);
+  t.self.placement.adjustPinnedTree = (w) => bent.push(w);
+  const check = () => t.self.placement.verifyAnimationLanding({ win: t.win, ...NARROW }, 'tiled');
+  global.workspace_manager.get_active_workspace = () => ({});
+  for (let i = 0; i < 6; i++) assert.equal(check(), false);
+  assert.deepEqual([learned.length, bent.length, t.timers.length], [0, 0, 0]);
+  assert.equal(t.self.placement.hasAcceptedLanding(t.win), false);
+  // Shown: the first miss only records the frame, the second is a refusal.
+  global.workspace_manager.get_active_workspace = () => t.WS;
+  check();
+  assert.deepEqual([learned.length, t.timers.length], [0, 1]);
+  check();
+  assert.deepEqual([learned, bent], [[t.win], [t.win]]);
+  // Hidden again: the frame seen before does not count at the next showing.
+  global.workspace_manager.get_active_workspace = () => ({});
+  check();
+  global.workspace_manager.get_active_workspace = () => t.WS;
+  check();
+  assert.equal(learned.length, 1);
+});
+
+test('landing of a window shown on every workspace is judged whichever is active', () => {
+  const t = world(HELD);
+  t.win.is_on_all_workspaces = () => true;
+  global.workspace_manager.get_active_workspace = () => ({});
+  t.self.placement.verifyAnimationLanding({ win: t.win, ...NARROW }, 'tiled');
+  assert.equal(t.timers.length, 1);
 });

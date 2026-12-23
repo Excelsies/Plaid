@@ -535,6 +535,16 @@ export class Placement {
             Math.abs(f.width - s.targetW) > tol || Math.abs(f.height - s.targetH) > tol) {
             // An accepted slot is not retried; landing on it still counts.
             if (accepted) return false;
+            // Not on screen: the client can take long to resize, so its old size
+            // says nothing about a minimum, and a retry would wait as well.
+            // Showing the workspace checks its slots (checkWorkspaceLandings).
+            if (!pure && this.offScreen(win)) {
+                const rec = this.core._landings?.get(win);
+                if (rec) rec.frame = null;
+                this.core.debugLog(`anim: landing left for the switch (${kind}) id=${win.get_id()} ` +
+                    `frame=(${f.x},${f.y},${f.width},${f.height}) target=(${s.targetX},${s.targetY},${s.targetW},${s.targetH})`);
+                return false;
+            }
             if (!pure) {
                 this.core.debugLog(`anim: landing mismatch (${kind}) ${win.get_wm_class_instance() || '?'} id=${win.get_id()} minimized=${win.minimized} ` +
                     `frame=(${f.x},${f.y},${f.width},${f.height}) target=(${s.targetX},${s.targetY},${s.targetW},${s.targetH})`);
@@ -596,6 +606,12 @@ export class Placement {
             }
             return true;
         }
+    }
+
+    // On a workspace that is not shown.
+    offScreen(win) {
+        const ws = win.get_workspace();
+        return !!ws && ws !== global.workspace_manager.get_active_workspace() && !win.is_on_all_workspaces();
     }
 
     // A maximized or side-tiled frame is mutter's size, not the client's:
