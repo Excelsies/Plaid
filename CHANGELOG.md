@@ -12,8 +12,11 @@ Releases older than v50.43 predate this changelog; see the git history and the
 
 ---
 
-## Unreleased
+## v51.36 — 2026-12-16
 
+- **Pick Window to Float now picks the window you click.** With Focus on Hover
+  enabled, hovering no longer selects a window; click one to pick it, or press
+  Escape / click empty desktop to cancel.
 - **Flair can differ per window.** Two new lists on the Flair page say how an
   app's windows open: *Windows Without Border* (no border) and *Windows Without
   Flair* (no border, rounded corners or blur, whatever the other lists say),
@@ -24,11 +27,15 @@ Releases older than v50.43 predate this changelog; see the git history and the
   on. They work on listed windows too, never change the lists, and last until
   that window closes. An effect that is off in Plaid's settings stays off.
 
-## v51.33 — 2026-12-02
+## v51.35 — 2026-12-15
 
-- **The Background App stays plain.** It no longer picks up a rounded border,
-  mask or blur before it is parked, so the desktop background keeps clean
-  square edges instead of showing Flair.
+- **Setting a shortcut now works like GNOME Settings.** Click a shortcut row
+  and press the keys you want; Backspace clears, Escape cancels, and Done
+  confirms. Conflicts name GNOME's own shortcut labels (for example “View split
+  on left”), and a text fallback still covers shortcuts GNOME has already grabbed.
+
+## v51.34 — 2026-12-15
+
 - **Plaid no longer moves focus away from a window while it has a menu open.**
   While the focused window shows a drop-down, popup or combo menu, focus on
   hover waits until the menu closes, and Plaid's own focus moves (after a window
@@ -36,6 +43,12 @@ Releases older than v50.43 predate this changelog; see the git history and the
   that close their menus when their window loses focus keep them open. Once the
   menu closes, the window under the pointer takes focus, as with GNOME's own
   focus-follows-mouse.
+
+## v51.33 — 2026-12-02
+
+- **The Background App stays plain.** It no longer picks up a rounded border,
+  mask or blur before it is parked, so the desktop background keeps clean
+  square edges instead of showing Flair.
 - **A window you move off its evacuation workspace stays where you put it.** When
   an unplugged display returns, only its windows still on the workspace they were
   moved to go back to their own workspaces. With workspaces on the primary display

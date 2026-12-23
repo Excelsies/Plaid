@@ -10,6 +10,10 @@
   </a>
 </p>
 
+<p align="center">
+  <strong>Plaid is now available on <a href="https://extensions.gnome.org/extension/11465/plaid/">extensions.gnome.org</a>!</strong>
+</p>
+
 Plaid is a tiling window manager for GNOME Shell. Tiling, borders, true rounded corners, window blur and plenty more.
 
 Full docs live on the [wiki](https://github.com/Plyply99/Plaid/wiki).
@@ -129,7 +133,7 @@ Full docs live on the [wiki](https://github.com/Plyply99/Plaid/wiki).
   their exact original geometry on toggle.
 
 
-- **PSL Plaid Scratch Layer**: stash any window (it minimizes away) and toggle it back
+- **PSL Plaid Scratch Pad**: stash any window (it minimizes away) and toggle it back
   instantly. Scratched windows have an additional yellow border.
 
 
@@ -150,7 +154,6 @@ gnome-extensions install plaid@plyply99.zip
 ```
 
 Log out and back in after installing. Plaid requires a Wayland session on GNOME Shell 50 or 51.
-Plaid never changes GNOME's keybindings or edge-tiling settings.
 
 ## Window blur
 
@@ -192,6 +195,9 @@ for ideas, and the issue tracker for bugs.
 
 | Release | Downloads |
 |---|---|
+| [v51.36](https://github.com/Plyply99/Plaid/releases/tag/v51.36) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.36/total?label=) |
+| [v51.35](https://github.com/Plyply99/Plaid/releases/tag/v51.35) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.35/total?label=) |
+| [v51.34](https://github.com/Plyply99/Plaid/releases/tag/v51.34) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.34/total?label=) |
 | [v51.33](https://github.com/Plyply99/Plaid/releases/tag/v51.33) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.33/total?label=) |
 | [v51.32](https://github.com/Plyply99/Plaid/releases/tag/v51.32) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.32/total?label=) |
 | [v51.31](https://github.com/Plyply99/Plaid/releases/tag/v51.31) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.31/total?label=) |
@@ -199,7 +205,4 @@ for ideas, and the issue tracker for bugs.
 | [v51.27](https://github.com/Plyply99/Plaid/releases/tag/v51.27) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.27/total?label=) |
 | [v51.23](https://github.com/Plyply99/Plaid/releases/tag/v51.23) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.23/total?label=) |
 | [v51.22](https://github.com/Plyply99/Plaid/releases/tag/v51.22) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.22/total?label=) |
-| [v51.21](https://github.com/Plyply99/Plaid/releases/tag/v51.21) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.21/total?label=) |
-| [v51.20](https://github.com/Plyply99/Plaid/releases/tag/v51.20) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.20/total?label=) |
-| [v51.19](https://github.com/Plyply99/Plaid/releases/tag/v51.19) | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/v51.19/total?label=) |
 | **Total** | ![](https://img.shields.io/github/downloads/Plyply99/Plaid/total?label=) |
