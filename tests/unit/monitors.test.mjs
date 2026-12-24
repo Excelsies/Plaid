@@ -2394,14 +2394,33 @@ test('connectSignals: the monitor setting and mutter\'s own change drop the cach
   self._mutterSettings = { get_boolean: () => false, connectObject: (name, cb) => { handlers[name] = cb; } };
   self.layouts.retileAll = () => {};
   self.monitors.connectSignals();
-  for (const name of ['monitors-changed-internal', 'changed::workspaces-only-on-primary']) {
+  for (const name of ['monitors-changing', 'monitors-changed-internal', 'changed::workspaces-only-on-primary']) {
+    self._monitorsSettling = false;
     self._monitorConnCache = ['X'];
     self._tiledMonitorsCache = [9];
     handlers[name]();
     assert.equal(self._monitorConnCache, null, name);
     assert.equal(self._tiledMonitorsCache, null, name);
+    assert.equal(self._monitorsSettling, name.startsWith('monitors-'), `${name}: arms the settled pass or not`);
   }
-  assert.equal(self._monitorsSettling, true, 'monitors-changed-internal arms the settled pass');
+});
+
+test('a window mutter moves before its own monitors-changed handlers is left to the settled pass', () => {
+  const [, ws] = stubGlobal();
+  const b = W('b', ws, 0);
+  const { self } = groupSelf(ws, [b]);
+  const mm = global.backend.get_monitor_manager(), handlers = {};
+  mm.connectObject = (name, cb) => { handlers[name] = cb; };
+  global.backend.get_monitor_manager = () => mm;
+  global.display.connectObject = () => {};
+  self.monitors.connectSignals();
+  handlers['monitors-changing']();
+  b._mon = 1;
+  self.monitors.onWindowEnteredMonitor(b, 1);
+  assert.equal(self.monitors.windowConn(b), 'DP-1');
+  self._monitorsSettling = false;
+  self.monitors.onWindowEnteredMonitor(b, 1);
+  assert.equal(self.monitors.windowConn(b), 'DP-2', 'any other time it is a move');
 });
 
 test('saveGroupShapes: a removed monitor\'s single window is no arrangement to keep', () => {

@@ -29,6 +29,9 @@ Releases older than v50.43 predate this changelog; see the git history and the
 - **A split no longer shifts because its windows were off screen.** Windows moved
   or resized on a workspace you are not looking at can be slow to follow; Plaid
   took their old size for a minimum and bent the split to it.
+- **Windows go back to their workspaces when a display returns.** GNOME moves them
+  before it reports the change, so Plaid took it for a move by you and left them on
+  the workspace they had waited on.
 
 ## v51.35 — 2026-12-15
 

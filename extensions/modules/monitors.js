@@ -69,13 +69,17 @@ export class Monitors extends PlaidSubsystem {
     }
 
     connectSignals() {
-        // mutter moves windows off a removed monitor (window-entered-monitor)
-        // before it reports monitors-changed: drop the connector map first.
+        // mutter moves the windows in its own monitors-changed-internal
+        // handler, connected before ours: a window it takes back to a returned
+        // monitor would count as moved by the user. monitors-changing comes
+        // before both.
         const mm = global.backend.get_monitor_manager();
-        this.connectObject(mm, 'monitors-changed-internal', () => {
-            this.invalidate();
-            this.armSettle();
-        });
+        for (const name of ['monitors-changing', 'monitors-changed-internal']) {
+            this.connectObject(mm, name, () => {
+                this.invalidate();
+                this.armSettle();
+            });
+        }
         this.connectObject(global.display, 'window-entered-monitor',
             (_d, mon, win) => this.onWindowEnteredMonitor(win, mon));
         // Which monitors tile (tiledMonitors).
